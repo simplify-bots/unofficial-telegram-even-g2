@@ -2,7 +2,7 @@
 
 A drawing was due at three. While you were away, your team moved it to five. Open the project chat on your glasses, catch up on the hour you missed and reply to the person waiting for the drawing.
 
-**[Try the interactive guest demo](https://g2.simplify-bots.com/?guest=1&preview=1&lang=en)** · [Open the companion app](https://g2.simplify-bots.com/) · [Heads Up hackathon](https://dorahacks.io/hackathon/even-realities/detail)
+**[Try the interactive guest demo](https://g2.simplify-bots.com/?guest=1&preview=1&lang=en)** · [Watch the 2:50 demo](https://www.youtube.com/watch?v=uaxrpYAh4xo) · [Open the companion app](https://g2.simplify-bots.com/) · [DoraHacks project](https://dorahacks.io/build/52608)
 
 ### Try it in a browser
 
@@ -27,6 +27,12 @@ Open [the local browser preview](http://127.0.0.1:5174/?guest=1&preview=1&lang=e
 BOT_DIALOG_PORT=5174 BOT_DIALOG_LANG=en npm run simulator
 ```
 
+To build the installable Even G2 package against the hosted service, run the following command. For a self-hosted setup, supply your own HTTPS origin. The command writes `release/even-messenger-0.1.0.ehpk`.
+
+```sh
+npm run pack:g2 -- https://g2.simplify-bots.com
+```
+
 To connect your own Telegram account, copy `.env.example` to `telegram.local.env` in the project directory, set `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` from [Telegram](https://my.telegram.org/apps), then restart the local server. Open [the companion](http://127.0.0.1:5174/), enter your number and the code Telegram sends. Connected accounts can read and send real messages.
 
 AI summaries and speech recognition are optional. Configure `OPENROUTER_API_KEY` and `DEEPGRAM_API_KEY` as server environment variables for self-hosting, or supply personal keys through **Voice & AI**. A summary uses the content the user selects and confirms. The hosted guest demo supplies limited team-funded access. Guest conversations are authored examples.
@@ -42,6 +48,6 @@ node scripts/check-catch-up.mjs
 
 ### What we built for Heads Up
 
-**Track: Messaging & News.** Before November 23 we researched the Even Hub SDK, its display constraints and possible interaction patterns. During the November 23–29 build week we implemented the G2 interface, gesture navigation, Telegram account integration, messaging and media, bot interactions and Mini Apps, onboarding, Catch up and multi-chat digests. Codex assisted development and testing.
+**Tracks: Messaging & News and AI Assistants & Work.** Before November 23 we researched the Even Hub SDK, its display constraints and possible interaction patterns. During the November 23–29 build week we implemented the G2 interface, gesture navigation, Telegram account integration, messaging and media, bot interactions and Mini Apps, onboarding, Catch up and multi-chat digests. Codex assisted development and testing.
 
 The application uses the Even Hub SDK and Simulator, Telegram MTProto through Teleproto, Chrome, FFmpeg, OpenRouter and Deepgram. It is an independent Telegram client. The browser preview and simulator demonstrate the interface. Physical microphone performance and outdoor legibility still need on-device testing.
