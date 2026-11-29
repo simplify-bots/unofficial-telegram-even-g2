@@ -1,12 +1,12 @@
 # Unofficial Telegram for Even G2
 
-A drawing was due at three. While you were away, your team moved it to five. Open the project chat on your glasses, catch up on the hour you missed and reply to the person waiting for the drawing.
+If you coordinate work in Telegram groups or follow news across channels, Unofficial Telegram lets you read and reply from your Even G2 smart glasses. Get an AI summary of the messages you missed, open the conversation, and reply to a specific message with a voice note or dictated text. You can also run bot commands and use Telegram Mini Apps on the glasses.
 
-**[Try the interactive guest demo](https://g2.simplify-bots.com/?guest=1&preview=1&lang=en)** · [Watch the 2:50 demo](https://www.youtube.com/watch?v=uaxrpYAh4xo) · [Open the companion app](https://g2.simplify-bots.com/) · [DoraHacks project](https://dorahacks.io/build/52608)
+**[Try the interactive guest demo](https://g2.simplify-bots.com/?guest=1&preview=1&lang=en)** on your phone or computer. It opens a set of sample chats you can explore without glasses or a Telegram account.
 
-### Try it in a browser
+[Watch the 2:50 demo](https://www.youtube.com/watch?v=uaxrpYAh4xo) · [Open the companion app](https://g2.simplify-bots.com/) · [DoraHacks project](https://dorahacks.io/build/52608)
 
-The guest demo opens an isolated copy of the example conversations. It works on a phone or desktop and requires no Telegram account.
+### What to try in the guest demo
 
 1. Open **Studio North**, choose **Catch up** for the past hour, review the selected content and confirm. Open the chat from the summary and reply to Maya.
 2. Open **Chat digests**, select **Projects** and run **Get digest**. **By chat** shows where each update came from.
