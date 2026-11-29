@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Studio Desk Bot</title>
+  <style>
+    * { box-sizing: border-box; }
+    :root { color-scheme: dark; }
+    body { margin: 0; background: #070707; color: #fafafa; font: 16px/1.2 system-ui, sans-serif; }
+    main { max-width: 58rem; margin: auto; padding: 4px 12px 6px; }
+    header, .sessions, .times, .brand, button { display: flex; align-items: center; }
+    header { justify-content: space-between; min-height: 25px; border-bottom: 1px solid #858585; }
+    .brand { gap: 7px; font-size: 15px; font-weight: 750; letter-spacing: .02em; }
+    .monogram { width: 17px; height: 12px; border-inline: 3px solid currentColor; transform: skewX(-12deg); }
+    .monogram::after { content: ""; display: block; height: 100%; width: 3px; margin: auto; background: currentColor; transform: skewX(42deg); }
+    .day { font-size: 15px; font-weight: 600; }
+    .poster { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; padding-bottom: 4px; }
+    .story { display: flex; flex-direction: column; }
+    .intro { margin: auto 0; padding-block: 6px; }
+    .poster img { display: block; width: 100%; height: clamp(127px, 70vh, 280px); align-self: center; object-fit: contain; }
+    h1 { margin: 0; max-width: 11ch; font: 700 clamp(27px, 5.8vw, 44px)/1 Georgia, "Times New Roman", serif; }
+    .description { margin: 5px 0 0; font-size: 15px; line-height: 1.2; color: #d7d7d7; }
+    .sessions { justify-content: space-between; gap: 8px; flex-wrap: wrap; border-top: 1px dashed #999; padding-top: 6px; }
+    .sessions h2 { margin: 0; font-size: 16px; font-weight: 650; }
+    .times { gap: 6px; }
+    button { justify-content: center; gap: 7px; padding: 4px 11px; min-height: 34px; border: 1px solid #aaa; border-radius: 8px;
+      background: #141414; color: #fff; font: 700 18px/1.1 system-ui, sans-serif; font-variant-numeric: tabular-nums; cursor: pointer; }
+    button::before { content: ""; width: 11px; height: 11px; border: 2px solid currentColor; border-radius: 50%; }
+    button[aria-pressed="true"] { background: #eee; color: #101010; border-color: #eee; }
+    button[aria-pressed="true"]::before { border-radius: 0; width: 6px; height: 11px; border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
+    button:focus-visible { outline: 2px dashed currentColor !important; outline-offset: -4px !important; }
+    @media (forced-colors: active) {
+      /* This page is designed for the monochrome display, including selection and focus. */
+      main { forced-color-adjust: none; }
+      .poster img { filter: contrast(1.45) brightness(.46); }
+      button:not(:focus-visible) { outline: none !important; }
+    }
+    @media (max-width: 440px) {
+      .poster { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 8px; padding-block: 6px; }
+      .poster img { height: auto; }
+      .sessions { align-items: flex-start; }
+    }
+  </style>
+</head>
+<body data-book="{{book}}" data-retry="{{retry}}">
+  <main>
+    <section class="poster" aria-labelledby="workshop-title">
+      <div class="story">
+        <header><span class="brand"><i class="monogram" aria-hidden="true"></i>Studio North</span><span class="day">{{saturday}}</span></header>
+        <div class="intro"><h1 id="workshop-title">{{title}}</h1><p class="description">{{project}}</p></div>
+      </div>
+      <img src="/paper-pavilion.jpg" width="600" height="400" alt="{{model}}">
+    </section>
+    <section class="sessions" aria-labelledby="session-title">
+      <h2 id="session-title">{{when}}</h2>
+      <div class="times">{{choices}}</div>
+    </section>
+  </main>
+  <script>
+    const post = (name, data) => window.TelegramWebviewProxy.postEvent(name, JSON.stringify(data));
+    const mainButton = (text, active) => post('web_app_setup_main_button', {text, is_visible: true, is_active: active});
+    const buttons = document.querySelectorAll('[data-slot]');
+    let selected = document.querySelector('[aria-pressed=true]').dataset.slot;
+    let pending = false;
+
+    for (const button of buttons) button.onclick = () => {
+      if (pending) return;
+      selected = button.dataset.slot;
+      for (const item of buttons) item.setAttribute('aria-pressed', String(item === button));
+    };
+    mainButton(document.body.dataset.book, true);
+    window.Telegram = {WebView: {async receiveEvent(event) {
+      if (event !== 'main_button_pressed' || pending) return;
+      pending = true;
+      mainButton(document.body.dataset.book, false);
+      try {
+        const reply = await fetch('/ticket', {method: 'POST', body: selected});
+        if (!reply.ok) throw Error();
+        post('web_app_close', {});
+      } catch {
+        pending = false;
+        mainButton(document.body.dataset.retry, true);
+      }
+    }}};
+  </script>
+</body>
+</html>

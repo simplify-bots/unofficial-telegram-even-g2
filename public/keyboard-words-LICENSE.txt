@@ -1,0 +1,17 @@
+Keyboard frequency lists (Russian, English, French)
+
+The files wordlist-ru.js, wordlist-en.js and wordlist-fr.js contain adapted
+data from FrequencyWords by Hermit Dave, released under Creative Commons
+Attribution-ShareAlike 4.0 International (CC BY-SA 4.0).
+These adapted lists are distributed under the same license.
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Original frequency lists from Hermit Dave's FrequencyWords project:
+https://github.com/hermitdave/FrequencyWords/tree/525f9b560de45753a5ea01069454e72e9aa541c6/content/2018
+Frequency source: OPUS OpenSubtitles2018, described by Pierre Lison,
+Jörg Tiedemann and Milen Kouylekov (LREC 2018).
+https://aclanthology.org/L18-1275/
+
+Changes: for each language, take the first 25,000 distinct NFC-normalized
+lowercase entries of 2 to 32 letters supported by its keyboard from the
+ranked <language>_50k.txt file. Keep their order and omit occurrence counts.

@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env*
+!.env.example
+/telegram.local.env
+*.session
+.playwright-mcp/
+glasses_*.png
+.DS_Store
+
+/release/

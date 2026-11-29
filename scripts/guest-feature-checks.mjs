@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+
+export async function guestFeatureChecks(call,host,token){
+  const api=(path,input)=>call(token,path,input);
+  const chat=(id,path,input)=>api('/chats/'+id+'/'+path,input);
+  const home=id=>chat(id,'history').then(r=>r.messages);
+  const saved=(await api('/chats/resolve',{username:'me'})).id;
+  const library=await api('/stickers');
+  const {stickers}=await api('/stickers?pack='+library.packs[0].id);
+  assert.equal(stickers.length,3);
+  for(const s of stickers){
+    assert.match((await api('/stickers/'+s.id+'/thumb')).toString(),/<svg/);
+    assert.ok((await api('/stickers/'+s.id+'/content')).layers[0].ks.r.a);
+  }
+  assert.equal(library.packs.length,2);
+  const night=await api('/stickers?pack='+library.packs[1].id);
+  assert.ok(night.stickers.every(s=>s.visual.animated && !stickers.some(day=>day.id===s.id)));
+  const {gifs}=await api('/gifs');assert.equal(gifs.length,3);
+  const movies=await Promise.all(gifs.map(g=>api(g.path.slice(4))));
+  assert.equal(new Set(movies.map(data=>data.toString('base64'))).size,3);
+  for(const m of await chat(saved,'find?mode=gifs').then(r=>r.messages)){
+    const index=gifs.findIndex(g=>g.id===m.visual.key);
+    assert.deepEqual(await chat(saved,'media/'+m.id+'/'+m.visual.key),movies[index]);
+  }
+  assert.ok((await chat(saved,'find?mode=links')).messages.length);
+  assert.equal((await chat(saved,'album?id=13')).messages.length,2);
+  const packs=await chat('-83','emoji-packs');assert.equal(packs.packs.length,2);
+  const moon=(await chat('-83','emoji-packs?id=59')).items[0];
+  assert.ok((await api('/emoji/'+moon.id)).op>1);
+  await chat('-83','reaction',{id:1,key:'custom:'+moon.id,selected:true});
+  const tags=await chat(saved,'saved-tags',{action:'toggle',id:10,key:'custom:'+moon.id,previous:[],selected:true});
+  assert.equal(tags.summary[0].label,moon.emoji);
+  const send={id:'312',requestId:'sticker-reply',replyId:5},delivery=await chat('-83','sticker',send);
+  assert.deepEqual(await chat('-83','sticker',send),delivery);
+  const sticker=(await home('-83')).at(-1);
+  assert.equal(sticker.replyId,5);assert.equal((await api('/stickers')).recentIds[0],'312');
+  await chat('-83','pin',{id:sticker.id,pin:true});
+  assert.equal((await chat('-83','pin')).message.id,sticker.id);
+  assert.equal((await chat('-83','find?mode=pins')).messages[0].id,sticker.id);
+  await chat('-83','pin',{id:sticker.id,pin:false});
+  const sent=await chat('-83','send',{text:'Studio sample',requestId:'test-edit'});
+  const edit=await chat('-83','edit?id='+sent.id);
+  assert.equal((await chat('-83','edit',{...edit,text:'Workshop handoff'})).message.text,'Workshop handoff');
+  assert.ok((await chat('-83','find?mode=search&q=workshop')).messages.some(m=>m.id===sent.id));
+  const forward={to:saved,ids:[sticker.id],requestId:'test-forward'};
+  const copy=await chat('-83','forward',forward);
+  assert.deepEqual(copy,await chat('-83','forward',forward));
+  const id=copy.firstMessageId;
+  assert.equal((await chat(saved,'media/'+id+'/312')).layers.length,1);
+  assert.equal((await chat(saved,'forward-origin?id='+id)).context.target,sticker.id);
+  await chat(saved,'saved-tags',{action:'toggle',id,key:'⭐',previous:[],selected:true});
+  assert.ok((await chat(saved,'saved-sources')).sources.some(s=>s.id==='-83'));
+  assert.equal((await chat(saved,'saved-history?source=-83&tag='+encodeURIComponent('⭐'))).messages[0].id,id);
+  await chat(saved,'delete',{ids:[id]});assert.ok(!(await home(saved)).some(m=>m.id===id));
+  const {poll}=await chat(saved,'poll?id=3');
+  assert.ok((await chat(saved,'poll',{id:3,pollId:poll.id,previous:[],options:['1']})).poll.voted);
+  assert.ok(!(await chat(saved,'poll',{id:3,pollId:poll.id,previous:['1'],options:[]})).poll.voted);
+  assert.match((await chat(saved,'media/4/202?document=1')).toString(),/Workshop handoff/);
+  assert.equal((await chat(saved,'audio/6/204/listen')).toString('ascii',4,8),'ftyp');
+  assert.equal((await chat(saved,'media/7/205?document=1')).toString('ascii',0,5),'%PDF-');
+  const guide=await chat('87','link',{url:'https://studio.example/guide'});
+  assert.ok(guide.web.image);await api('/browser',{id:guide.web.id,action:'close'});
+  await chat('85','send',{text:'/keyboard',requestId:'show-keys'});
+  const keyboard=(await home('85')).at(-1);assert.equal(keyboard.keyboard,'reply');
+  await chat('85','press',{messageId:keyboard.id,id:'schedule',row:0,column:0});
+  assert.match((await home('85')).at(-1).text,/14:00/);
+  const png=await readFile(new URL('../src/brand/pilot-icon.png',import.meta.url));
+  const form=new FormData();form.set('requestId','f'.repeat(32));form.set('caption','Desk studies');form.set('captionAbove','1');
+  for(let i=0;i<2;i++)form.append('photo',new Blob([png],{type:'image/png'}),'desk.png');
+  for(let i=0;i<2;i++){
+    const r=await fetch(host+'/api/guest/chats/-83/album',{method:'POST',headers:{Origin:host,Authorization:'Bearer '+token},body:form});
+    assert.equal(r.status,200);
+  }
+  const uploaded=(await home('-83')).filter(m=>m.albumId);
+  assert.equal(uploaded.length,2);assert.equal(uploaded[0].captionAbove,true);
+  assert.equal((await chat('-83','album?id='+uploaded[0].id)).messages.length,2);
+  assert.deepEqual(await chat('-83','media/'+uploaded[0].id+'/'+uploaded[0].visual.key),png);
+  const date=Math.floor(Date.now()/1000)+3600;
+  await chat('-83','send',{text:'Scheduled drawing',requestId:'schedule',scheduleDate:date});
+  const scheduled=(await chat('-83','scheduled')).messages[0];
+  assert.ok(!(await home('-83')).some(m=>m.text===scheduled.text));
+  await chat('-83','scheduled',{...scheduled,action:'now'});
+  assert.equal((await home('-83')).at(-1).text,scheduled.text);
+  const notification=await chat('-83','notifications');
+  assert.ok((await chat('-83','notifications',{expected:notification.local,until:date})).muted);
+  await chat('-83','organize',{action:'archive'});
+  assert.ok((await api('/chats?folder=archive')).chats.some(c=>c.id==='-83'));
+  await chat('-83','organize',{action:'unarchive'});
+  assert.ok((await chat('87','business-replies')).shortcuts.length);
+  const template=await chat('87','business-replies?id=1');
+  await chat('87','business-replies',{id:1,version:template.version,requestId:'template'});
+  assert.equal((await home('87')).at(-1).text,template.insert);
+  const topic=(await chat('-89','topics')).topics[1];
+  await chat('-89','sticker?topic='+topic.id,{id:'311',requestId:'topic-sticker'});
+  assert.equal((await chat('-89','history?topic='+topic.id)).messages.at(-1).visual.key,'311');
+  assert.ok(!(await chat('-89','history?topic=1')).messages.some(m=>m.visual));
+  await chat('-89','topics',{id:topic.id,previousName:topic.name,closed:true});
+  assert.ok((await chat('-89','topics?id='+topic.id)).topic.closed);
+  assert.ok((await api('/communities/-90')).members.some(m=>m.forum));
+  const draft=await chat('-83','draft');
+  await chat('-83','draft',{...draft,text:'Draft reply',replyId:5});
+  assert.equal((await chat('-83','draft')).replyId,5);
+  assert.equal((await chat('-84','article?id=2')).article.shortened,false);
+  assert.ok((await chat('-84','post-summary',{id:3,language:'en',editDate:null})).text.includes('Friday'));
+  await chat('88','send',{text:'/remind 1m tour',requestId:'remind'});
+  await chat('88','send',{text:'/reminders',requestId:'list'});
+  assert.match((await home('88')).at(-1).text,/tour/);
+  const quiet=await api('/assistant/quiet-hours');
+  assert.ok((await api('/assistant/quiet-hours',{...quiet,enabled:true,zone:'UTC'})).enabled);
+  await api('/assistant',{action:'revoke'});assert.ok(!(await api('/assistant')).username);
+  const setup=await api('/assistant',{action:'prepare'});
+  await api('/assistant',{action:'create',suggestion:setup.pending.suggestion,profile:{name:'Studio Helper',username:'studio_helper_bot'}});
+  assert.equal((await api('/assistant',{action:'open'})).username,'studio_helper_bot');
+  await api('/reset',{});
+}
+

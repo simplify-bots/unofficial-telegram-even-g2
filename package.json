@@ -1,0 +1,27 @@
+{
+  "name": "bot-dialog-g2",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npm run build && node server.mjs",
+    "build": "vite build",
+    "pack:g2": "node scripts/pack.mjs",
+    "simulator": "node simulator.mjs",
+    "assistant": "node assistant.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@evenrealities/even_hub_sdk": "0.0.16",
+    "@evenrealities/evenhub-simulator": "0.9.5",
+    "lottie-web": "5.13.0",
+    "pdfjs-dist": "6.5.438",
+    "pg": "8.23.1",
+    "playwright-core": "1.65.1",
+    "teleproto": "1.234.0",
+    "vite": "8.3.8"
+  },
+  "devDependencies": {
+    "@evenrealities/evenhub-cli": "0.2.0"
+  }
+}
