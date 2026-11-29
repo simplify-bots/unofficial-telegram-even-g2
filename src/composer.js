@@ -305,7 +305,7 @@ function canSubmitDraft(view,draft){
 export function composerRows(view,draft,cursor,busy,canPaste=false,business=false,personal=[],commands=[],peer) {
   const msg=['message','quickReply','editSent','albumCaption'].includes(view.target),lang=view.alphabet==='symbols'?view.lastAlphabet || language():view.alphabet || language();
   const layout=groups[view.alphabet] || groups.ru;
-  const section=view.section || 'keys';
+  const section=view.section || 'compose';
   const canDictate=view.dictation && !view.field?.closed;
   const dictate=()=>({...key(t('Продиктовать'),'dictate'),icon:'voiceReply'});
   const rows=[];
@@ -352,9 +352,9 @@ export function composerRows(view,draft,cursor,busy,canPaste=false,business=fals
   } else if (section === 'words') {
     rows.push(...wordRows(view, layout, draft, cursor));
   } else if (section==='reviewReply' && view.target==='quickReply') {
-    rows.push([key(t('Отправить'),'submit',undefined,busy || !draft.trim()), key(t('Изменить'),'section','keys')]);
+    rows.push([key(t('Отправить'),'submit',undefined,busy || !draft.trim()), key(t('Изменить'),'section','compose')]);
   } else if (section==='removePhrase') {
-    rows.push([key(t('Удалить фразу'),'confirmPhraseRemoval'),key(t('Отменить'),'section','keys')]);
+    rows.push([key(t('Удалить фразу'),'confirmPhraseRemoval'),key(t('Отменить'),'back')]);
   } else if (section==='personal') {
     const page=Math.min(view.phrasePage || 0,Math.max(0,Math.ceil(personal.length/4)-1));
     const visible=personal.slice(page*4,page*4+4);
@@ -380,34 +380,49 @@ export function composerRows(view,draft,cursor,busy,canPaste=false,business=fals
       [key(t('Исправить слово'),'editWords',undefined,!draft.trim()),key(t('Новая строка'),'char','\n')],
       [...(['editSent','webText'].includes(view.target)?[key(t('Скопировать правку'),'copyEdit',undefined,!draft)]:[]),...(msg && view.draftPath?[key(t('Черновик Telegram'),'reviewCloudDraft'),key(t('Сохранить'),'saveCloudDraft',undefined,view.cloud?.editable===false)]:[]),
         key(t('К клавиатуре'),'section','keys')]);
-  } else if (view.group !== undefined && layout[view.group]) {
+  } else if (section==='keys' && view.group !== undefined && layout[view.group]) {
     const letters=Array.from(layout[view.group],s=>view.upper?s.toLocaleUpperCase():s);
     rows.push(letters.map(s=>key(s,'letter',s)),[key(t('Пробел'),'char',' '),eraseKey(t('Стереть символ'))],
       [key(t('К буквам'),'group')]);
   } else {
     const submit=['editSent','albumCaption','tagName','personalPhrase','digestName'].includes(view.target)?t('Сохранить'):view.target==='webText'?t(view.field.insert?'Вставить':'Готово'):view.target==='tagQuery'?t('Готово'):['mentionSearch','search','historySearch','forwardSearch','topicSearch'].includes(view.target)?t('Найти'):view.target==='bot'?t('Добавить'):t('Отправить');
-    const probable=completions(draft,cursor,view.alphabet,view);
     const speech=canDictate?[key(t('Язык диктовки'),'speechLanguage')]:[];
     const primary=view.field?.closed ? key(t('Скопировать правку'),'copyEdit',undefined,!draft) :
       key(submit,'submit',undefined,busy || !canSubmitDraft(view,draft));
-    rows.push([...(canDictate?[dictate()]:[]),
-      ...(msg?[key(t('Быстрые ответы'),'section','phrases')]:[]),primary]);
-    if (view.alphabet !== 'symbols') rows[0].splice(-1, 0, key(t('По словам'), 'section', 'words'));
+    const phrasesButton=key(t('Быстрые ответы'),'section','phrases');
+    const emojiButton=key(t('Эмодзи'),'view',{name:'emoji'});
+    if(section==='compose'){
+      const keyboard=key(t('Клавиатура'),'section','keys');
+      rows.push([canDictate?dictate():keyboard,primary]);
+      const methods=[...(msg?[phrasesButton,emojiButton]:[]),...(canDictate?[keyboard]:[])];
+      if(methods.length)rows.push(methods);
+    }else{
+      rows.push([...(canDictate?[dictate()]:[]),...(msg?[phrasesButton]:[]),
+        ...(view.alphabet!=='symbols'?[key(t('По словам'),'section','words')]:[]),primary]);
+    }
     if (canPaste || draft || view.undo?.length || view.originalPhrase || view.canMention) {
       rows.push([...(view.canMention?[key('@ '+t('Упомянуть'),'openMentions')]:[]),...(canPaste ? [key(t('Вставить'),'paste')] : []), ...(draft || view.undo?.length ? [key(t('Правка'),'section','edit')] : []),
         ...(view.target==='personalPhrase' && draft.trim()?[key(t('Исправить слово'),'editWords')]:[]),
         ...(view.originalPhrase?[key(t('Удалить фразу'),'section','removePhrase')]:[]),
         ...(view.target==='message' && view.draftPath && draft.trim() ? [key(t('Варианты отправки'),'section','delivery')] : [])]);
     }
-    if(matches.length)rows.unshift([
-      key(commandText(matches[0]),'completeCommand',commandText(matches[0])),
-      ...(matches.length>1?[key(t(matches[0].username?'Команды ботов':'Команды бота')+' · '+matches.length,'section','botCommands')]:[]),
-    ]);
-    else if(view.target==='message' && !draft && commands.length) rows[0].unshift(key('/','char','/'));
+    if(matches.length){
+      const commandsRow=[key(commandText(matches[0]),'completeCommand',commandText(matches[0])),
+        ...(matches.length>1?[key(t(matches[0].username?'Команды ботов':'Команды бота')+' · '+matches.length,'section','botCommands')]:[])];
+      rows.splice(section==='compose'?1:0,0,commandsRow);
+    }else if(view.target==='message' && !draft && commands.length){
+      if(section==='compose')rows.at(-1).push(key('/','char','/'));
+      else rows[0].unshift(key('/','char','/'));
+    }
     if(suggestions.length)rows.push([phraseKey(suggestions[0]),
       ...(suggestions.length>1?[key(t('Мои фразы')+' · '+suggestions.length,'section','phraseMatches')]:[])]);
-    if (probable.length && !prefix) rows.unshift(probable.map(s=>key(s.word,'completeWord',s)));
-    if (view.alphabet === 'symbols') {
+    if(section==='keys' && !prefix){
+      const probable=completions(draft,cursor,view.alphabet,view);
+      if(probable.length)rows.unshift(probable.map(s=>key(s.word,'completeWord',s)));
+    }
+    if(section==='compose'){
+      rows.push([...speech,key(t('Назад'),'back')]);
+    }else if (view.alphabet === 'symbols') {
       for (const row of ['123','456','789']) rows.push(Array.from(row, digit => key(digit,'char',digit)));
       rows.push([key(t('Знаки'),'section','marks'),key('0','char','0'),eraseKey('⌫')]);
       rows.push([key(t('Буквы'),'alphabet',lang),key(t('Пробел'),'char',' '),...speech,key(t('Назад'),'back')]);
@@ -415,7 +430,7 @@ export function composerRows(view,draft,cursor,busy,canPaste=false,business=fals
       for(let i=0;i<layout.length;i+=3) rows.push(layout.slice(i,i+3).map((s,j)=>key(view.upper?s.toUpperCase():s,'group',i+j)));
       rows.push([key({ru:'EN',en:'FR',fr:'РУ'}[lang],'alphabet',{ru:'en',en:'fr',fr:'ru'}[lang]),
         key('123','alphabet','symbols'),key('⇧','case'),key(t('Пробел'),'char',' '),eraseKey('⌫')]);
-      rows.push([...(msg?[key(t('Эмодзи'),'view',{name:'emoji'})]:[]),...speech,key(t('Назад'),'back')]);
+      rows.push([...(msg?[emojiButton]:[]),...speech,key(t('Назад'),'back')]);
     }
   }
   if(view.target==='message' && view.cloud && (!view.cloud.editable || view.cloud.version!==view.baseVersion) && section!=='edit')

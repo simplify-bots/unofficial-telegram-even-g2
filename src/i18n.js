@@ -892,7 +892,7 @@ const lexicon = new Map([
   ['Закрыть проигрыватель','Close player','Fermer le lecteur'],['Продиктовать','Dictate','Dicter'],
   ['Отправить','Send','Envoyer'],['Добавить','Add','Ajouter'],['Вставить','Insert','Insérer'],['Найти','Search','Rechercher'],
   ['Быстрые ответы','Quick replies','Réponses rapides'],['Правка','Edit','Modifier'],['Эмодзи','Emoji','Émojis'],
-  ['К клавиатуре','Keyboard','Clavier'],['К буквам','Letter groups','Groupes de lettres'],['Пробел','Space','Espace'],['Буквы','Letters','Lettres'],
+  ['Клавиатура','Keyboard','Clavier'],['К клавиатуре','Keyboard','Clavier'],['К буквам','Letter groups','Groupes de lettres'],['Пробел','Space','Espace'],['Буквы','Letters','Lettres'],
   ['Проверить «{word}»','Check “{word}”','Vérifier « {word} »'],['После диктовки','Dictated draft','Après la dictée'],
   ['← Символ','← Character','← Caractère'],['Символ →','Character →','Caractère →'],['Стереть символ','Delete character','Effacer un caractère'],
   ['Отменить правку','Undo','Annuler la saisie'],['Исправить слово','Edit a word','Modifier un mot'],['Новая строка','New line','Nouvelle ligne'],

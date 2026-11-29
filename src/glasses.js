@@ -1391,9 +1391,12 @@ export function createGlasses(preview, onAction, onConnection, loadAvatar, loadM
         const readyForReview = model?.composer?.section === 'words' && next.composer.section === 'keys';
         const chosenWordGroup = previous?.action === 'wordGroup' && next.composer.pattern !== model.composer.pattern;
         const openedDigits = next.composer.alphabet==='symbols' && next.composer.section==='keys' && model?.composer?.alphabet!=='symbols';
-        const nextAction = openedDigits ? 'char' : readyForReview ? 'submit' : undefined;
+        const openedKeyboard=next.composer.section==='keys' && model?.composer?.section==='compose';
+        const hidKeyboard=next.composer.section==='compose' && model?.composer?.section==='keys';
+        const nextAction = openedDigits ? 'char' : readyForReview ? 'submit' : openedKeyboard ? (next.composer.alphabet==='symbols'?'char':'group') : undefined;
         const suggestedIndex = chosenWordGroup
           ? next.actions.findIndex(a => !a.disabled && (a.action === 'insertWord' || a.action === 'completeWord'))
+          : hidKeyboard ? next.actions.findIndex(a=>a.action==='section' && a.value==='keys')
           : nextAction ? next.actions.findIndex(a => !a.disabled && a.action === nextAction) : -1;
         const entryAction=model?.dictation && next.composer.afterDictation?'submit':'dictate';
         const entryIndex=!sameEditor ? next.actions.findIndex(a=>a.action===entryAction && !a.disabled) : -1;

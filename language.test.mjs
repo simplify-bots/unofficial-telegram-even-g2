@@ -22,7 +22,7 @@ test('язык меняет элементы приложения, сохран�
   }finally{setLanguage('ru');}
 });
 test('французская раскладка вводит акценты и предлагает подходящие слова и фразы',()=>{
-  const view={target:'message',alphabet:'fr'};
+  const view={target:'message',alphabet:'fr',section:'keys'};
   const groups=composerRows(view,'',0,false).flat().filter(k=>k.action==='group');
   const chars=groups.flatMap(k=>composerRows({...view,group:k.value},'',0,false).flat().filter(k=>k.action==='letter').map(k=>k.value));
   for(const letter of 'abcdefghijklmnopqrstuvwxyzàâæçéèêëîïôœùûüÿ')assert.ok(chars.includes(letter));

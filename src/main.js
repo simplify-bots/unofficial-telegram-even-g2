@@ -250,7 +250,7 @@ function transientConnection(error){
 }
 
 function renderHud() {
-  const alphabet = state.view.name === 'editor' ? state.view.alphabet : undefined;
+  const alphabet = state.view.name === 'editor' && ['keys','words'].includes(state.view.section) ? state.view.alphabet : undefined;
   if (alphabet !== keyboardAlphabet) {
     keyboardAlphabet = alphabet;
     prepareKeyboardWords(alphabet)?.then(loaded => {
@@ -848,8 +848,11 @@ function back() {
   else if (state.view.name === 'editor' && state.view.group !== undefined) delete state.view.group;
   else if(state.view.name==='editor' && state.view.section==='personal'){state.view.section='phrases';state.view.managePhrases=false;}
   else if (state.view.name === 'editor' && state.view.section === 'reviewReply') state.view.section = 'phrases';
-  else if (state.view.name === 'editor' && state.view.section && state.view.section !== 'keys'
-    && !(state.view.target === 'quickReply' && state.view.section === 'phrases')) state.view.section=state.view.section==='deliveryTime'?'delivery':'keys';
+  else if (state.view.name === 'editor' && state.view.section && state.view.section !== 'compose'
+    && !(state.view.openedWithPhrases && state.view.section==='phrases')) {
+    const parent={keys:'compose',words:'keys',marks:'keys',phraseMatches:'keys',deliveryTime:'delivery',dictationReview:'compose'};
+    state.view.section=parent[state.view.section] || state.view.inputSection || 'compose';
+  }
   else if (state.view.name === 'editor' && state.view.selection) delete state.view.selection;
   else {
     const previous = state.stack.pop();
@@ -1741,7 +1744,7 @@ function applyCloudDraft(editor,cloud) {
   delete editor.selection;
   delete editor.spelling;
   delete editor.dictationReview;
-  if(editor.section==='dictationReview')editor.section='keys';
+  if(editor.section==='dictationReview')editor.section='compose';
 }
 
 function openMessageEditor(reply,quote,initialCloud) {
@@ -1876,6 +1879,8 @@ async function recognizeDictation(current) {
   if(state.voice!==current || !current?.data || current.request)return;
   current.request=new AbortController();
   delete current.error;
+  delete current.inputIssue;
+  delete current.unrecognizedLanguage;
   current.working=state.busy=true;
   renderHud();
   try {
@@ -3458,7 +3463,7 @@ function onGlasses({ action, value, disabled, token }) {
       if (!msg) return;
       const transcript = msg.audio && state.transcripts?.get(msg.id+':'+msg.audio.key);
       state.draft = ''; state.cursor = 0;
-      forward({name: 'editor', target: 'quickReply', alphabet: language(), section: 'phrases',
+      forward({name: 'editor', target: 'quickReply', alphabet: language(), section: 'phrases', openedWithPhrases:true,
         reply: {id: msg.id, text: transcript?.expanded && transcript.text || messagePreview(msg)}});
       return;
     }
@@ -4032,7 +4037,7 @@ function onGlasses({ action, value, disabled, token }) {
     case 'businessInsert':{
       if(state.view.name!=='businessReview' || state.view.insert!==value)return;
       while(state.stack.length && state.view.name!=='editor')back();
-      if(state.view.name==='editor'){state.view.section='keys';changeDraft(value);}
+      if(state.view.name==='editor'){state.view.section=state.view.inputSection || 'compose';changeDraft(value);}
       break;
     }
     case 'businessSend':{
@@ -4279,7 +4284,8 @@ function onGlasses({ action, value, disabled, token }) {
       const end=state.cursor;
       const separator=state.draft[end]===' ' ? 1 : 0;
       changeDraft(value+(!state.draft[end] || separator?' ':''),0,end+separator);
-      state.view.section='keys';delete state.view.group;break;
+      if(state.view.section==='botCommands')state.view.section=state.view.inputSection || 'compose';
+      delete state.view.group;break;
     }
     case 'openMentions':openMentions();return;
     case 'searchMentions':{
@@ -4311,6 +4317,10 @@ function onGlasses({ action, value, disabled, token }) {
       state.view.alphabet = value; state.view.section = 'keys'; delete state.view.group; break;
     case 'case': state.view.upper=!state.view.upper;break;
     case 'section':
+      if(state.view.name==='editor' && (!state.view.section || ['compose','keys'].includes(state.view.section))){
+        state.view.inputSection=state.view.section || 'compose';
+        state.view.openedWithPhrases=false;
+      }
       if(value==='botCommands')state.view.commandPage=0;
       if(value==='phraseMatches')state.view.phrasePage=0;
       state.view.section = value;
@@ -4344,7 +4354,7 @@ function onGlasses({ action, value, disabled, token }) {
       const returnDraft={draft:state.draft,cursor:state.cursor};
       const seed=original?.text ?? (action==='editPhrase' && state.draft.length<=phraseLength?state.draft:'');
       Object.assign(state,{draft:seed,cursor:seed.length});
-      forward({name:'editor',target:'personalPhrase',alphabet:state.view.alphabet,lastAlphabet:state.view.lastAlphabet,section:'keys',originalPhrase:original,returnDraft});
+      forward({name:'editor',target:'personalPhrase',alphabet:state.view.alphabet,lastAlphabet:state.view.lastAlphabet,originalPhrase:original,returnDraft});
       if(action==='dictatePhrase')void startVoice(true);
       return;
     }
@@ -4357,7 +4367,7 @@ function onGlasses({ action, value, disabled, token }) {
       if(action==='completePhrase' && (!match || match.start!==value.start || match.end!==value.end)){renderHud();return;}
       if(match){
         changeDraft(match.text,match.start,match.end);
-        view.section=view.target==='quickReply'?'reviewReply':'keys';break;
+        view.section=view.target==='quickReply'?'reviewReply':action==='completePhrase'?'keys':view.inputSection || 'compose';break;
       }
       value=value.text;
     }
@@ -4374,7 +4384,7 @@ function onGlasses({ action, value, disabled, token }) {
           showNotice(t('Для фразы не хватает места. Сократи черновик и попробуй ещё раз.'),t('Быстрые ответы'));return;
         }
         changeDraft(insert,start,end);
-        state.view.section = 'keys';
+        state.view.section = state.view.inputSection || 'compose';
       }
       break;
     case 'copyEdit': state.clipboard=state.draft;showNotice(t('Текст доступен для вставки на очках.'),t('Скопировано в буфер очков'));return;
@@ -4397,7 +4407,7 @@ function onGlasses({ action, value, disabled, token }) {
       if(!state.draft)break;
       state.view.selection={start:0,end:state.draft.length};
       state.cursor=0;
-      state.view.section='keys';
+      state.view.section=state.view.inputSection || 'compose';
       break;
     case 'undo': {
       delete state.view.selection;
@@ -4418,6 +4428,7 @@ function onGlasses({ action, value, disabled, token }) {
       changeDraft(value);
       if(value==='/' && state.view.target==='message' && !state.topic?.closed && state.peer?.canSend &&
           commandPrefix(state.draft,state.cursor)==='/' && state.botCommands?.length){
+        state.view.inputSection=state.view.section==='keys'?'keys':'compose';
         state.view.section='botCommands';state.view.commandPage=0;delete state.view.group;
       }
       if(value==='@' && state.view.canMention && mentionSlot(state.draft,state.cursor).start<state.cursor){

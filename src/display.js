@@ -1506,14 +1506,16 @@ function paintComposer(context,model,focusedIndex,reader,avatar) {
   context.font=font(17);
   const measure=value=>context.measureText(value).width;
   const review=model.composer.section==='dictationReview';
+  const composing=model.composer.section==='compose';
   const checks=review ? model.actions.filter(action=>action.action==='reviewWord') : [];
   const selected=review && model.actions[focusedIndex];
   const readAt=selected?.action==='reviewWord' ? selected.value.start : cursor;
-  const visible=draftViewport(draft,readAt,521,measure,review?6:2);
   const rows=model.rows;
+  const composeLines=Math.max(2,Math.min(4,Math.floor((242-rows.length*35)/23)));
+  const visible=draftViewport(draft,readAt,521,measure,review?6:composing?composeLines:2);
   // Give the extra suggestion row space while a short draft fits on one line.
   const compact=visible.length===1 && rows.length>=8 && rows.some(row=>row.some(key=>key.action==='completePhrase' || key.action==='completeWord'));
-  const draftHeight=review?Math.max(51,visible.length*23+14):compact?38:60;
+  const draftHeight=review?Math.max(51,visible.length*23+14):composing?composeLines*23+14:compact?38:60;
   rect(context,12,32,552,draftHeight,11,0,3);
   if (!draft) text(context,trimLabel(context,model.composer.placeholder || t(model.composer.fieldHost?'Ввести текст':'Сообщение…'),510),30,63,5);
   visible.forEach((line,i)=>{
@@ -1540,7 +1542,7 @@ function paintComposer(context,model,focusedIndex,reader,avatar) {
       rect(context,x,y+3,measure(draft.slice(start,end)),check===selected?2:1,0,check===selected?14:8);
     }
   });
-  const keysTop=review?186:compact?77:99;
+  const keysTop=review?186:composing?draftHeight+39:compact?77:99;
   const rowHeight=Math.min(42, Math.floor((282-keysTop)/rows.length));
   const keyHeight=rowHeight-4, keyFontSize=Math.min(16,keyHeight-7);
   let index=0;

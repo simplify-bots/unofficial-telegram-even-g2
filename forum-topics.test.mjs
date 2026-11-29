@@ -190,7 +190,10 @@ test('закрытие во время набора сохраняет реда�
   const editor=hudModel(state);
   assert.equal(editor.composer.draft,state.draft);assert.equal(editor.composer.hint,'Тема закрыта');
   assert.equal(editor.actions.find(a=>a.action==='submit').disabled,true);
-  assert.equal(editor.actions.find(a=>a.action==='group').disabled,false);
+  const keyboard=editor.actions.find(a=>a.action==='section' && a.value==='keys');
+  assert.equal(keyboard.disabled,false);
+  const keyboardView=hudModel({...state,view:{...state.view,section:keyboard.value}});
+  assert.equal(keyboardView.actions.find(a=>a.action==='group').disabled,false);
   const menu=()=>hudModel({...state,view:{name:'commands'}}).actions;
   assert.equal(menu().some(a=>a.action==='topicStatus'),false);
   state.topic.canManage=true;assert.equal(menu().find(a=>a.action==='topicStatus').label,'Открыть тему');

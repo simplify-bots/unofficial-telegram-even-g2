@@ -142,10 +142,20 @@ try{
       const editorControls=page.locator('.screen-reader-controls');
       const hudTap=async label=>{const b=editorControls.getByRole('button',{name:label,exact:true});await b.waitFor({state:'attached'});await b.dispatchEvent('click');};
       const sampleName=ruDemo?'Планы мастерской':'Workshop plans';
-      let recordedBytes=0;
+      const dictations=[];
       await page.route('**/api/guest/dictate',route=>{
-        recordedBytes=route.request().postDataBuffer()?.length || 0;
-        return route.fulfill({json:{text:sampleName}});
+        dictations.push({audio:route.request().postDataBuffer(),language:route.request().headers()['x-even-speech-language']});
+        return route.fulfill({json:dictations.length===1?{noSpeech:true}:{text:sampleName}});
+      });
+      // Muting a browser track still produces correctly sized, all-zero audio blocks.
+      await page.evaluate(()=>{
+        const devices=navigator.mediaDevices,acquire=devices.getUserMedia.bind(devices);
+        devices.getUserMedia=async options=>{
+          devices.getUserMedia=acquire;
+          const stream=await acquire(options);
+          for(const track of stream.getAudioTracks())track.enabled=false;
+          return stream;
+        };
       });
       await hudTap(ruDemo?'Новая подборка':'New collection');
       const micLabel=ruDemo?'Продиктовать':'Dictate';
@@ -154,9 +164,22 @@ try{
       await page.click('[data-g2=click]');
       await page.waitForFunction(()=>/0:0[1-9]/.test(document.querySelector('.screen-reader-content').textContent));
       await hudTap(ruDemo?'Остановить запись':'Stop recording');
+      const again=ruDemo?'Записать снова':'Record again';
+      await editorControls.getByRole('button',{name:again,exact:true}).waitFor({state:'attached'});
+      assert.match(await page.locator('.screen-reader-content').textContent(),ruDemo?/Микрофон передал тишину/:/microphone recorded silence/);
+      assert.equal(dictations.length,0);
+      await hudTap(again);
+      await page.waitForFunction(()=>/0:0[2-9]/.test(document.querySelector('.screen-reader-content').textContent));
+      await hudTap(ruDemo?'Остановить запись':'Stop recording');
+      await hudTap(ruDemo?'Язык диктовки':'Dictation language');
+      await hudTap('Français');
+      await hudTap(ruDemo?'Распознать':'Transcribe');
       const save=editorControls.getByRole('button',{name:ruDemo?'Сохранить':'Save',exact:true});
       await save.waitFor({state:'attached'});
-      assert.ok(recordedBytes>=16000);assert.ok(await save.isEnabled());assert.equal(await save.getAttribute('aria-current'),'true');
+      assert.deepEqual(dictations.map(r=>r.language),[language,'fr']);
+      assert.ok(dictations[0].audio?.length>=16000 && dictations[0].audio.some(Boolean));
+      assert.deepEqual(dictations[0].audio,dictations[1].audio);
+      assert.ok(await save.isEnabled());assert.equal(await save.getAttribute('aria-current'),'true');
       const savedCollection=page.waitForResponse(r=>r.url().endsWith('/guest/digest') && r.request().method()==='POST' && r.request().postDataJSON()?.action==='create');
       await save.dispatchEvent('click');
       assert.equal((await (await savedCollection).json()).name,sampleName);

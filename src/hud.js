@@ -937,7 +937,7 @@ export function hudModel(state) {
     const closed=state.topic?.closed && ['message','quickReply'].includes(view.target);
     if(closed)for(const button of rows.flat())if(['dictate','submit','silentSend','confirmDelivery','pickDelivery'].includes(button.action))button.disabled=true;
     return {title: view.target === 'webText' ? view.field.label || t('Ввод на странице') : title, editor: true,
-      wrapKeyboard:['keys','words','marks'].includes(view.section || 'keys'),
+      wrapKeyboard:['keys','words','marks'].includes(view.section),
       composer: {target:view.target,afterDictation:!!state.draft && view.recognizedDraft===state.draft,recipient: view.section==='dictationReview' ? [bot?.name,state.topic?.name].filter(Boolean).join(' › ') : view.reply ? (view.reply.quote?'❝ ':'↳ ')+messagePreview(view.reply) :
         view.target==='webText' ? view.field.label || t('Ввод на странице') : ['message','editSent'].includes(view.target) ? state.topic?.name || bot?.name : '', draft:state.draft,cursor,customEmoji:view.customEmoji,
         placeholder:view.reply ? view.reply.placeholder : view.target==='message' ? activeReplyKeyboard(state)?.inputPlaceholder : view.target==='digestName' ? t('Название подборки') : t('Ввести текст'),
@@ -946,7 +946,7 @@ export function hudModel(state) {
         hint:view.section==='botCommands'?t('Вставить команду'):view.field?.closed?t('Страница закрылась'):view.field && state.draft.length>view.field.limit?t('Сократи текст')+' · '+state.draft.length+'/'+view.field.limit:
           closed?t(state.topic.unavailable?'Тема больше недоступна.':'Тема закрыта'):view.target==='personalPhrase'?t('На этом устройстве')+' · '+state.draft.trim().length+' / 240':view.section==='personal'?t(view.managePhrases?'Выбери фразу для правки':'Мои фразы'):view.section==='words' ? wordHint :
           view.section==='dictationReview'?(view.reply?'↳ '+messagePreview(view.reply):t('После диктовки')):view.selection?.start===0 && view.selection.end===state.draft.length?t('Выделено всё'):undefined,
-        section:view.section || 'keys', group:view.group, alphabet:view.alphabet, pattern:view.pattern}, rows, actions:rows.flat()};
+        section:view.section || 'compose', group:view.group, alphabet:view.alphabet, pattern:view.pattern}, rows, actions:rows.flat()};
   }
   if (view.name === 'notifications') {
     const settings=view.settings;

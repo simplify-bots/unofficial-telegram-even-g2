@@ -87,7 +87,7 @@ test('ввод по группам продолжает набранные бу�
 test('в каждой раскладке все буквы достижимы через группы и есть выход',()=>{
  const alphabet={ru:'абвгдеёжзийклмнопрстуфхцчшщъыьэюя',en:'abcdefghijklmnopqrstuvwxyz'};
  for(const [lang,expected] of Object.entries(alphabet)){
-  const v={target:'message',alphabet:lang};
+  const v={target:'message',alphabet:lang,section:'keys'};
   const keys=composerRows(v,'',0,false).flat().filter(k=>k.action==='group');
   const all=keys.flatMap(k=>composerRows({...v,group:k.value},'',0,false).flat().filter(k=>k.action==='letter').map(k=>k.value));
   assert.equal(all.join(''),expected);
@@ -166,7 +166,7 @@ test('удержание стирает до начала слова слева 
 });
 test('удержание доступно только на клавише стирания и учитывает выделение',()=>{
   for(const layout of [{},{alphabet:'symbols'},{group:0},{section:'edit'}]){
-    const view={target:'digestName',alphabet:'ru',...layout};
+    const view={target:'digestName',alphabet:'ru',section:'keys',...layout};
     const keys=(cursor,selection)=>composerRows({...view,selection},'Мой',cursor,false).flat();
     const heldKeys=keys(3).filter(key=>key.holdAction);
     assert.deepEqual(heldKeys.map(key=>key.action),['erase']);
@@ -190,9 +190,12 @@ test('диктовка доступна во всех обычных полях 
   for(const target of ['message','quickReply','search','historySearch','topicSearch','mentionSearch','forwardSearch','bot','tagName','tagQuery','digestName','editSent','albumCaption','personalPhrase','webText']){
     const field={limit:100,insert:false};
     const view={target,alphabet:'ru',dictation:true,edit:{text:'original'},field};
-    const mic=composerRows(view,'',0,false).flat().find(k=>k.action==='dictate');
-    assert.ok(mic && !mic.disabled,target);
+    const actions=composerRows(view,'',0,false).flat();
+    const mic=actions[0];
+    assert.ok(mic.action==='dictate' && !mic.disabled,target);
     assert.equal(mic.icon,'voiceReply');
+    assert.ok(actions.some(k=>k.value==='keys'),target);
+    assert.ok(!actions.some(k=>['group','alphabet','case','erase'].includes(k.action) || k.value==='words'),target);
   }
   assert.ok(!composerRows({target:'webText',field:{closed:true},dictation:true},'',0,false).flat().some(k=>k.action==='dictate'));
 });
