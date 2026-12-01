@@ -4,6 +4,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { httpsOrigin } from '../endpoint.mjs';
+import { deepgramOrigin } from '../src/deepgram.js';
+import { setupOrigins, referenceOrigins, verifyPackageOrigins } from './package-network.mjs';
+import { packagedPdf } from './package-pdf.mjs';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const origin = httpsOrigin(process.argv[2] || process.env.BOT_DIALOG_PUBLIC_ORIGIN);
@@ -14,20 +17,43 @@ await mkdir(releases, { recursive: true });
 const workspace = await mkdtemp(join(releases, '.pack-'));
 try {
   const dist = join(workspace, 'dist');
+  const pdf = await packagedPdf(origin, workspace);
+  const whitelist = [origin, deepgramOrigin, ...setupOrigins, ...referenceOrigins];
   const manifest = {
     package_id: 'com.simplify.evenmessenger', edition: '202601', name: 'Unofficial Telegram',
     version: pkg.version, min_sdk_version: sdk, entrypoint: 'index.html',
     supported_languages: ['en', 'fr'],
     permissions: [
-      { name: 'network', desc: 'Connect to your Telegram account through the Unofficial Telegram Messenger backend.', whitelist: [origin] },
+      {
+        name: 'network',
+        desc: 'Connect to the app server and to Deepgram when device-only dictation is configured. Setup links open when selected. Other listed origins identify PDF formats, SVG, font credits and licenses bundled with the app.',
+        whitelist,
+      },
       { name: 'g2-microphone', desc: 'Record a voice message or dictate a draft when you choose Record.' },
     ],
   };
-  await build({ root, base: './', publicDir: false, define: { 'import.meta.env.VITE_BOT_DIALOG_API': JSON.stringify(origin) }, build: { outDir: dist } });
+  await build({
+    root, base: './', publicDir: false,
+    resolve: {alias: [pdf.alias]},
+    define: { 'import.meta.env.VITE_BOT_DIALOG_API': JSON.stringify(origin) },
+    plugins: [pdf.plugin, {
+      name: 'packaged-network-policy',
+      transformIndexHtml() {
+        // Setup links open in a separate tab. Device dictation connects directly to Deepgram.
+        return [{tag:'meta', injectTo:'head-prepend', attrs:{
+          'http-equiv':'Content-Security-Policy',
+          content:`default-src 'self' blob: data:; script-src 'self' blob: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; connect-src 'self' blob: data: ${origin} ${deepgramOrigin}`,
+        }}];
+      },
+    }],
+    build: { outDir: dist },
+  });
   for (const license of ['noto-emoji-OFL.txt', 'mulish-OFL.txt', 'keyboard-words-LICENSE.txt']) {
     await copyFile(join(root, 'public', license), join(dist, license));
   }
   const manifestFile = join(workspace, 'app.json');
+  const observed = await verifyPackageOrigins(dist, whitelist);
+  console.log(`Verified ${observed.size} declared URL origins across the packaged assets.`);
   await writeFile(manifestFile, JSON.stringify(manifest, null, 2));
   const output = 'even-messenger-' + pkg.version + '.ehpk';
   const tempPackage = join(workspace, output);

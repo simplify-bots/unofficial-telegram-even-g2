@@ -1,7 +1,8 @@
 import {activeReplyKeyboard,pendingBotReply,replyKeyboardSnapshot} from './bot-reply.js';
 import {assistantIdentity} from './assistant-identity.js';
 import {assistantPhotoForm} from './assistant-photo.js';
-import {providerSettings} from './provider-settings.js';
+import {deviceDeepgram,providerSettings} from './provider-settings.js';
+import {dictateOnDevice} from './deepgram.js';
 import {usernameFeedback} from './assistant-username.js';
 import {openPhotoZoom,panPhoto,changePhotoZoom} from './photo-zoom.js';
 import {PersonalPhrases,phraseLength} from './personal-phrases.js';
@@ -54,6 +55,9 @@ const $ = selector => document.querySelector(selector);
 const phoneProviders=providerSettings($('#provider-settings'),api,mode=>{state.deepgramMode=mode;},guestMode);
 const updateLanguagePicker=bindLanguagePicker($('.language-picker'),chooseLanguage);
 const query = new URLSearchParams(location.search);
+const traceDevice = (operation, result) => {
+  if (query.get('diagnostics')==='1') console.info('[Even G2]',operation,result);
+};
 const simulatorLaunch = query.get('simulator') === '1';
 const storageKey = (apiOrigin ? 'bot-dialog-session:' + apiOrigin : 'bot-dialog-session')+(guestMode?':guest':'');
 const sessionSummarySettings=new Map();
@@ -1850,7 +1854,12 @@ async function syncEditorDraft(view,explicit=false) {
 }
 
 async function startVoice(dictation = false, range = null, reply = null) {
-  if(dictation && state.deepgramMode==='off')return showNotice(t('Диктовка отключена. Включи распознавание речи на телефоне в разделе «Голос и ИИ».'),t('Диктовка'));
+  let device;
+  if(dictation && !guestMode){
+    try { device=deviceDeepgram(state.account?.id); }
+    catch { return showNotice(t('Не удалось прочитать личные настройки на телефоне.'),t('Диктовка')); }
+  }
+  if(dictation && (device?.active?device.mode:state.deepgramMode)==='off')return showNotice(t('Диктовка отключена. Включи распознавание речи на телефоне в разделе «Голос и ИИ».'),t('Диктовка'));
   const editor=state.view.name==='editor'?state.view:state.stack.findLast(v=>v.name==='editor');
   const personal=dictation && editor?.target==='personalPhrase';
   const field=dictation && editor?.target==='webText';
@@ -1865,11 +1874,16 @@ async function startVoice(dictation = false, range = null, reply = null) {
       editor?.target==='digestName' ? t('Название подборки') : dictation && !chatDraft && !personal ? t('Ввести текст') : undefined,
     ...(dictation && {editor,generation:state.generation}),
     path:dictation ? (chatDraft ? scoped(speechPath) : '/api/'+speechPath) : scoped('voice'),
+    deviceDictation:!!device?.active,owner:String(state.account?.id ?? ''),
     ...(!dictation && {requestId:deliveryId(),reply}),peer:state.active,recording:true,working:true,seconds:0 };
   state.voice = current;
   state.busy = true;
   forward({ name: 'voice' });
-  try { await glasses.microphone.start();if(state.voice===current && current.recording && !dictation)noteTyping('voice'); }
+  try {
+    await glasses.microphone.start();
+    traceDevice('microphone','started');
+    if(state.voice===current && current.recording && !dictation)noteTyping('voice');
+  }
   catch (error) {
     if (state.voice === current && current.recording) { await cancelVoice(); showNotice(t(error.message), t('Микрофон')); }
   } finally { if(state.voice===current && current.recording){current.working=false;state.busy=false;renderHud();} }
@@ -1884,7 +1898,16 @@ async function recognizeDictation(current) {
   current.working=state.busy=true;
   renderHud();
   try {
-    const result=await api(current.path,current.data,{speechLanguage:current.language,signal:current.request.signal});
+    const options={speechLanguage:current.language,signal:current.request.signal};
+    const device = guestMode ? null : deviceDeepgram(state.account?.id);
+    if(current.owner!==String(state.account?.id ?? '') || current.deviceDictation!==Boolean(device?.active) ||
+        (device?.active && device.mode==='off'))throw Error(t('Настройки диктовки изменились. Запиши фразу ещё раз.'));
+    traceDevice('dictation',current.deviceDictation?'direct-deepgram':'app-server');
+    const result=current.deviceDictation
+      ? await dictateOnDevice(current.data,{key:device.key,
+        language:current.language,signal:options.signal,fragment:current.range?.fragment})
+      : await api(current.path,current.data,options);
+    traceDevice('dictation',result.noSpeech?'no-speech':'received');
     if(state.voice!==current)return;
     if(state.generation!==current.generation || state.active!==current.peer || !state.stack.includes(current.editor)){
       state.voice=null;state.busy=false;renderHud();return;
@@ -1946,6 +1969,7 @@ async function stopVoice(interrupted=false) {
   renderHud();
   try {
     const data = await glasses.microphone.stop();
+    traceDevice('microphone',interrupted?'interrupted':'stopped');
     if (state.voice !== current) return;
     if (!data || data.size < 16000) {
       if(guestMode && current.dictation){

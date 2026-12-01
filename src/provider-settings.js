@@ -1,5 +1,17 @@
 import {language,t} from './i18n.js';
 
+const deviceKeyPrefix = 'even-deepgram-device-v1:';
+export function deviceDeepgram(owner) {
+  if (!owner) return null;
+  const raw = localStorage.getItem(deviceKeyPrefix + owner);
+  if (!raw) return null;
+  const data = JSON.parse(raw);
+  if (!data || typeof data.active !== 'boolean' || typeof data.key !== 'string' || !['off','always','fallback'].includes(data.mode)) {
+    throw Error('Не удалось прочитать личные настройки на телефоне.');
+  }
+  return data;
+}
+
 const providers={
   deepgram:{
     name:'Deepgram',description:'Голосовые, видеокружки и диктовка.',
@@ -23,6 +35,13 @@ export function providerSettings(root,api,onMode,guest=false){
   const find=selector=>root.querySelector(selector);
   const form=find('form'),fields=find('fieldset'),status=find('.provider-status'),permissions=find('.recording-permissions');
   const {mode,source,key}=form.elements;
+  const deviceOption = new Option('', 'device');
+  deviceOption.dataset.copy='Ключ на телефоне';
+  const keyHint = find('.personal-key > small');
+  const serverKeyHint = keyHint.dataset.copy;
+  const deviceKeyHint = 'Ключ и запись идут напрямую в Deepgram. Настройка действует для диктовки с очков.';
+  const deviceSupported = () => !guest && service==='deepgram';
+  const deviceSettings = () => deviceSupported() ? deviceDeepgram(owner) : null;
   const allowance=find('.demo-allowance');
   let owner=null,service='deepgram',model=null,busy=false,version=0,notice='';
   let usageTimer;
@@ -66,7 +85,7 @@ export function providerSettings(root,api,onMode,guest=false){
     const meter=(bucket,label,format=String)=>t(label)+' '+format(usage[bucket].remaining)+' / '+format(usage[bucket].limit);
     const lines=audio?[meter('dictation','Диктовка',audioTime),meter('transcription','Расшифровка',audioTime)]:[meter('summaries','Сводки')];
     if(!audio)lines.push(meter('openrouter','Ответы бота'));
-    find('.allowance-label').textContent=source.value==='personal'?t('Свой ключ · без дневного лимита демо'):lines.join(' · ');
+    find('.allowance-label').textContent=['personal','device'].includes(source.value)?t('Свой ключ · без дневного лимита демо'):lines.join(' · ');
     find('.allowance-terms').textContent=guest?t('Лимиты ключа приложения обновляются в 00:00 UTC.'):t(audio?
       'Остатки на сегодня. Диктовка и голосовые вопросы расходуют минуты диктовки. Расшифровка записей расходует отдельные минуты Deepgram. Сброс в 00:00 UTC.':
       'Один запуск сводки расходует одну единицу. Части дайджеста и автоматические повторы входят в этот запуск. У личного бота отдельный лимит на ответы. Сброс в 00:00 UTC.');
@@ -74,7 +93,9 @@ export function providerSettings(root,api,onMode,guest=false){
       'В будущем планируем добавить выбор модели OpenRouter и других ИИ-провайдеров.');
   }
   function render(){
-    const info=providers[service],isDeepgram=service==='deepgram',hasKey=!!selected()?.hasKey;
+    const info=providers[service],isDeepgram=service==='deepgram',onDevice=source.value==='device';
+    const hasKey=onDevice ? Boolean(deviceSettings()?.key) : Boolean(selected()?.hasKey);
+    const personal=onDevice || source.value==='personal';
     for(const b of root.querySelectorAll('[data-service]')){
       b.setAttribute('aria-pressed',String(b.dataset.service===service));b.disabled=busy;
     }
@@ -84,9 +105,11 @@ export function providerSettings(root,api,onMode,guest=false){
     const hint=find('.mode-hint');hint.hidden=guest || !isDeepgram;
     hint.textContent=t(mode.value==='off'?'Диктовка выключится, разрешения на записи будут отозваны. Записывать голосовые можно.':
       'Для диктовки и голосовых вопросов личному ассистенту используется Deepgram.');
-    find('.personal-key').hidden=source.value!=='personal';
-    key.disabled=source.value!=='personal';
-    key.required=source.value==='personal' && !hasKey;
+    find('.personal-key').hidden=!personal;
+    key.disabled=!personal;
+    key.required=personal && !hasKey;
+    keyHint.dataset.copy=onDevice?deviceKeyHint:serverKeyHint;
+    keyHint.textContent=t(keyHint.dataset.copy);
     key.placeholder=hasKey?t('Ключ сохранён · ввести новый'):t('Вставь API-ключ');
     find('.key-label').textContent=t('API-ключ '+info.name);
     find('.remove-key').hidden=!hasKey;
@@ -101,14 +124,20 @@ export function providerSettings(root,api,onMode,guest=false){
   }
   function fill(){
     const data=selected();
-    mode.value=model?.deepgram.mode || 'fallback';
-    source.value=data?.source || 'app';
+    const device = deviceSettings();
+    if (deviceSupported()) {
+      deviceOption.textContent=t(deviceOption.dataset.copy);
+      source.add(deviceOption);
+    } else deviceOption.remove();
+    mode.value=(device?.active && device.mode) || model?.deepgram.mode || 'fallback';
+    source.value=device?.active?'device':data?.source || 'app';
     key.value='';render();
   }
   function accept(data){
     if(data?.owner!==owner || !data.deepgram || !data.openrouter)throw Error(t('Аккаунт изменился. Открой настройки заново.'));
     model=data;
-    onMode(data.deepgram.mode);
+    const device = deviceSupported() ? deviceSettings() : !guest && deviceDeepgram(owner);
+    onMode(device?.active ? device.mode : data.deepgram.mode);
   }
   async function refresh(part='all'){
     if(!owner || !root.open || busy)return;
@@ -132,9 +161,23 @@ export function providerSettings(root,api,onMode,guest=false){
     const ticket=++version;
     busy=true;showNotice('Сохраняем…');render();
     try{
+      if(change.source==='device'){
+        const previous=deviceSettings();
+        const value=change.clear?'':change.key ?? previous?.key ?? '';
+        if(!change.clear && !value)throw Error(t('Вставь API-ключ'));
+        localStorage.setItem(deviceKeyPrefix+owner,JSON.stringify({active:true,key:value,mode:change.mode}));
+        onMode(change.mode);
+        fill();
+        showNotice('Сохранено');
+        return;
+      }
       const data=await api('/api/providers',{...change,owner});
       if(ticket!==version){if(data.owner===owner)onMode(data.deepgram.mode);return;}
-      if(refill){accept(data);fill();}
+      if(refill){
+        const previous = change.action==='settings' && deviceSettings();
+        if(previous?.active)localStorage.setItem(deviceKeyPrefix+owner,JSON.stringify({...previous,active:false}));
+        accept(data);fill();
+      }
       else if(data.owner===owner)model.recordings=data.recordings;
       showNotice('Сохранено');
     }catch(error){if(ticket===version)showNotice(error.message,true);}
@@ -145,13 +188,14 @@ export function providerSettings(root,api,onMode,guest=false){
     if(!selected())return;
     const input={action:'settings',service,source:source.value,revision:selected().revision};
     if(service==='deepgram')input.mode=mode.value;
-    if(source.value==='personal' && key.value.trim())input.key=key.value.trim();
+    if(['personal','device'].includes(source.value) && key.value.trim())input.key=key.value.trim();
     void save(input);
   });
   find('.remove-key').addEventListener('click',()=>{
     const data=selected();
-    void save({action:'settings',service,source:guest?'app':data.source,revision:data.revision,clear:true,
-      ...(service==='deepgram' && {mode:data.mode})});
+    const onDevice=source.value==='device';
+    void save({action:'settings',service,source:onDevice?'device':guest?'app':data.source,revision:data.revision,clear:true,
+      ...(service==='deepgram' && {mode:onDevice?mode.value:data.mode})});
   });
   for(const b of root.querySelectorAll('[data-service]'))b.addEventListener('click',()=>{
     if(service===b.dataset.service)return;

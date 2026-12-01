@@ -63,3 +63,22 @@ test('подсказка указывает на конкретное вхожд
     word('one',.61),word('two',.3),word('three',.52),word('four',.2),word('five',null)
   ]),[{offset:4,length:3},{offset:8,length:5},{offset:14,length:4}]);
 });
+
+test('личная диктовка отправляет WAV только в Deepgram и не повторяет запрос через сервер',async()=>{
+  const {dictateOnDevice}=await import('./src/deepgram.js');
+  const audio=new Blob([new Uint8Array(32000)],{type:'application/octet-stream'});
+  const calls=[];
+  await assert.rejects(dictateOnDevice(audio,{language:'en',key:'test-device-key',request:async (url,options)=>{
+    calls.push(url.href);
+    assert.equal(url.origin,'https://api.deepgram.com');
+    assert.equal(url.searchParams.get('language'),'en');
+    assert.equal(options.headers.Authorization,'Token test-device-key');
+    assert.equal(options.credentials,'omit');
+    assert.equal(options.redirect,'error');
+    const wav=Buffer.from(await options.body.arrayBuffer());
+    assert.equal(wav.subarray(0,4).toString(),'RIFF');
+    assert.equal(wav.readUInt32LE(40),audio.size);
+    return new Response(null,{status:401});
+  }}),/отклонил личный ключ/);
+  assert.equal(calls.length,1);
+});
