@@ -10,7 +10,7 @@ export function httpsOrigin(value) {
 // A packaged client sends its Telegram bearer only to its own API.
 export function apiURL(path, origin = '') {
   if (typeof path !== 'string' || !path.startsWith('/api/') || /[\\#\u0000-\u001f]/.test(path)) throw new Error('Некорректный путь API.');
-  const url = new URL(path, origin || 'https://local.invalid');
+  const url = new URL(path, origin || 'file:///');
   if (!url.pathname.startsWith('/api/')) throw new Error('Некорректный путь API.');
   return origin ? url.href : url.pathname + url.search;
 }

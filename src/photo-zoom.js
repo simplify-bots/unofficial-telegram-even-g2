@@ -30,7 +30,7 @@ export function changePhotoZoom(view, direction) {
 }
 
 export function openPhotoZoom(image) {
-  const params = new URL(image.path, 'http://localhost');
+  const params = new URL(image.path, 'file:///');
   params.searchParams.delete('preview');
   params.searchParams.set('detail', '1');
   const view = {name:'photoZoom', image:{...image,path:params.pathname+params.search},
