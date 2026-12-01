@@ -34,6 +34,7 @@
             <button id="try-guest" class="primary" type="button" hidden>Try without signing in</button>
             <form id="phone-form" hidden>
               <div id="credential-fields" hidden>
+                <small id="device-credential-hint" hidden>Для прямого входа по номеру или QR-коду введи API ID и API Hash своего приложения Telegram.</small>
                 <label>API ID<input name="apiId" inputmode="numeric" pattern="[0-9]+" autocomplete="off" /></label>
                 <label>API Hash<input name="apiHash" type="password" minlength="32" maxlength="32" autocomplete="off" /></label>
                 <a href="https://my.telegram.org/apps" target="_blank" rel="noreferrer noopener">Получить реквизиты приложения Telegram ↗</a>

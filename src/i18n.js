@@ -872,6 +872,7 @@ const lexicon = new Map([
   ['Telegram не подтвердил вход. Проверь реквизиты или попробуй вход по номеру.','Telegram could not confirm the sign-in. Check your API credentials or try signing in by phone.','Telegram n’a pas pu confirmer la connexion. Vérifiez vos identifiants API ou essayez par téléphone.'],
   ['Код придёт в Telegram на устройстве, где ты уже вошёл.','Check Telegram on a signed-in device.','Consultez Telegram sur un appareil connecté.'],
   ['Облачный пароль','Two-step password','Mot de passe de vérification'],['Telegram запросил пароль двухэтапной защиты.','Enter your Telegram two-step verification password.','Saisissez votre mot de passe de vérification en deux étapes.'],
+  ['Для прямого входа по номеру или QR-коду введи API ID и API Hash своего приложения Telegram.','To sign in directly by phone or QR code, enter the API ID and API Hash for your own Telegram application.','Pour vous connecter directement par numéro ou par QR code, saisissez l’API ID et l’API Hash de votre application Telegram.'],
   ['Получить реквизиты приложения Telegram ↗','Get Telegram app credentials ↗','Obtenir les identifiants Telegram ↗'],
   ['Номер телефона','Phone number','Numéro de téléphone'],['Код входа','Login code','Code de connexion'],
   ['Войти','Sign in','Se connecter'],['Выйти','Sign out','Se déconnecter'],['Получить код','Get code','Recevoir le code'],

@@ -2,6 +2,7 @@ import { Api, Logger, TelegramClient, WebSocketTransport } from 'teleproto';
 import { computeCheck } from 'teleproto/Password';
 import { StringSession } from 'teleproto/sessions';
 import {telegramSocketOrigins} from './telegram-connection-origins.js';
+import {telegramAppCredentials} from '../device-telegram-config.mjs';
 
 const storageKey = 'even-telegram-device-session-v1';
 const revokedSession = /^(AUTH_KEY_(UNREGISTERED|INVALID|DUPLICATED)|SESSION_(REVOKED|EXPIRED)|USER_DEACTIVATED(?:_BAN)?)$/;
@@ -21,11 +22,9 @@ function clientFor(credentials, session) {
 }
 
 function readCredentials(input) {
-  const apiId = Number(input.apiId), apiHash = String(input.apiHash ?? '').trim();
-  if (!Number.isSafeInteger(apiId) || apiId <= 0 || !/^[a-f\d]{32}$/i.test(apiHash)) {
-    throw Error('Укажи API ID и API Hash из API development tools.');
-  }
-  return {apiId, apiHash};
+  const credentials=telegramAppCredentials(input);
+  if (!credentials) throw Error('Укажи API ID и API Hash из API development tools.');
+  return credentials;
 }
 
 export class DeviceTelegram {

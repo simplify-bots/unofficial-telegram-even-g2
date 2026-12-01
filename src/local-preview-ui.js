@@ -33,13 +33,9 @@ export function bindLocalPreview({auth,errorBox,api,applySession}){
   document.body.append(dialog);
 
   start.onclick=async ()=>{
+    const local=await api;
     const id=auth.elements.apiId,hash=auth.elements.apiHash;
-    if(!id.reportValidity() || !hash.reportValidity())return;
-    if(!id.value || !hash.value){
-      errorBox.textContent=t('Заполни API ID и API Hash.');
-      errorBox.hidden=false;
-      return;
-    }
+    if(local.visibleState().needsCredentials && (!id.reportValidity() || !hash.reportValidity()))return;
     errorBox.hidden=true;
     const controller=new AbortController();
     const controls=[...auth.elements];
@@ -48,8 +44,7 @@ export function bindLocalPreview({auth,errorBox,api,applySession}){
     canvas.hidden=true;passwordForm.hidden=true;status.textContent=t('Подключаемся напрямую к Telegram…');
     dialog.showModal();
     try{
-      const local=await api;
-      await local.session.signInWithQr({apiId:id.value,apiHash:hash.value},{
+      await local.signInWithQr({apiId:id.value,apiHash:hash.value},{
         signal:controller.signal,
         show:async (link)=>{
           if(controller.signal.aborted)return;

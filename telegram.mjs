@@ -261,7 +261,7 @@ function credentialsFrom(env) {
   return Number.isSafeInteger(apiId) && apiId > 0 && /^[a-f\d]{32}$/i.test(apiHash) ? { apiId, apiHash } : null;
 }
 
-function configuredCredentials() {
+export function configuredCredentials() {
   const credentials = credentialsFrom(process.env);
   if (credentials) return credentials;
   try {

@@ -41,7 +41,9 @@ const devicePackage=import.meta.env.VITE_DEVICE_TELEGRAM_PACKAGE==='1';
 const deviceAvailable=devicePackage || location.protocol==='https:' || location.hostname==='127.0.0.1';
 const localPreview=!guestMode && deviceAvailable && (devicePackage ||
   new URLSearchParams(location.search).get('localTelegram')==='1');
-const localApi=localPreview ? import('./local-preview-api.js').then(module=>module.createLocalPreviewApi({origin:apiOrigin})) : null;
+const localApi=localPreview ? import('./local-preview-api.js').then(async module=>module.createLocalPreviewApi({
+  origin:apiOrigin,appCredentials:devicePackage?null:await module.fetchDeviceTelegramCredentials(apiOrigin),
+})) : null;
 const fetchAPI = async (path, options) => localApi ? (await localApi).request(path, options)
   : fetch(apiURL(guestMode?'/api/guest/'+path.slice(5):path, apiOrigin), {
     ...options, redirect: 'error', credentials: apiOrigin ? 'omit' : 'same-origin',
@@ -93,7 +95,7 @@ function applyLanguage() {
 applyLanguage();
 // Record the original interface copy before account and Telegram data enter the document.
 const staticNodes=[];
-for(const parent of document.querySelectorAll('form label, form button, form a, #assistant-setup > strong, #assistant-username-hint, #assistant-photo > *, #assistant-limit-help > *, #assistant-revoke, #assistant-disconnect p, #assistant-disconnect-cancel, #stop-playback, #reconnect, #reopen-display, #preview-title, .preview button, #media-import, .preview > p, #guest-examples-title, .guest-example > *')) {
+for(const parent of document.querySelectorAll('form label, form button, form a, #device-credential-hint, #assistant-setup > strong, #assistant-username-hint, #assistant-photo > *, #assistant-limit-help > *, #assistant-revoke, #assistant-disconnect p, #assistant-disconnect-cancel, #stop-playback, #reconnect, #reopen-display, #preview-title, .preview button, #media-import, .preview > p, #guest-examples-title, .guest-example > *')) {
   for(const node of parent.childNodes) if(node.nodeType===Node.TEXT_NODE && node.textContent.trim())staticNodes.push([node,node.textContent]);
 }
 const staticAria=[...document.querySelectorAll('[aria-label]')].filter(el=>el.id!=='glass-preview').map(el=>[el,el.getAttribute('aria-label')]);
@@ -407,6 +409,7 @@ function renderConnection() {
   forms.code.hidden = state.stage !== 'code';
   forms.password.hidden = state.stage !== 'password';
   $('#credential-fields').hidden = !state.needsCredentials;
+  $('#device-credential-hint').hidden = !localPreview;
   for (const input of $('#credential-fields').querySelectorAll('input')) input.required = !!state.needsCredentials;
   $('#account').hidden = !ready;
   phoneProviders.account(ready?String(state.account.id):null);

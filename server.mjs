@@ -37,13 +37,14 @@ import { createHash,randomBytes } from 'node:crypto';
 const runId=randomBytes(12).toString('hex');
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { AppError, fullArticle, groupMessageAvatar, HISTORY_LIMIT, TelegramSession, safeError } from './telegram.mjs';
+import { AppError, configuredCredentials, fullArticle, groupMessageAvatar, HISTORY_LIMIT, TelegramSession, safeError } from './telegram.mjs';
 import { createSessionStore, privateStateRoot } from './session-store.mjs';
 import { accessPolicy, preflightAllowed, allowedRequestHeaders } from './web-origin.mjs';
 import {checkAssistantUsername,createManagedAssistant,managedBotCapacity,recoverManagedAssistant,startPersonalChat} from './managed-creation.mjs';
 import { assistantStore } from './assistant-store.mjs';
 import {updateAssistantPhoto} from './assistant-photo.mjs';
 import { managerKey } from './bot-api.mjs';
+import { publicDeviceTelegramCredentials } from './device-telegram-config.mjs';
 
 const dist = new URL('./dist/', import.meta.url);
 const port = Number(process.env.BOT_DIALOG_PORT) || 5173;
@@ -271,6 +272,9 @@ async function api(request, response, url) {
   if(url.pathname.startsWith('/api/guest/'))return guestDemo(request,response,url);
   const { pathname, searchParams } = url;
   const method = request.method;
+  if (pathname === '/api/device/telegram-config' && method === 'GET') {
+    return json(response, 200, {credentials:publicDeviceTelegramCredentials(process.env,configuredCredentials)});
+  }
   const token = request.headers.authorization?.replace(/^Bearer /, '');
   let entry = token && sessions.get(token);
   if (pathname === '/api/session' && method === 'POST') {

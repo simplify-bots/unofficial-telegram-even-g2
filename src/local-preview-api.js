@@ -4,6 +4,8 @@ import {catchUpAttestation,channelCatchUpAttestation} from './catch-up-ranges.js
 import {catchUpOptions,catchUpWindow,summarizeWindow,summaryCoverage} from './preview-summary.js';
 import {spoilerPreview} from './rich-text.js';
 import {deviceDictationRelay} from './device-dictation-relay.js';
+import {apiURL} from '../endpoint.mjs';
+import {telegramAppCredentials} from '../device-telegram-config.mjs';
 
 const storage={get:key=>localStorage.getItem(key),set:(key,value)=>value?localStorage.setItem(key,value):localStorage.removeItem(key)};
 const json=(data,status=200)=>new Response(status===204?null:JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});
@@ -23,8 +25,19 @@ const names={
   AUTH_KEY_UNREGISTERED:'Сессия Telegram недействительна. Войди заново.',
 };
 
+export async function fetchDeviceTelegramCredentials(origin,request=fetch) {
+  try {
+    const response=await request(apiURL('/api/device/telegram-config',origin),{
+      credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(3500),
+    });
+    return response.ok ? telegramAppCredentials((await response.json())?.credentials) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function createLocalPreviewApi({session=new DeviceTelegram(storage), readKey=owner=>localStorage.getItem(openRouterKeyName(owner)),
-  dictationRequest, origin='', summary=summarizeWindow, clock=()=>Math.floor(Date.now()/1000)}={}){
+  appCredentials=null, dictationRequest, origin='', summary=summarizeWindow, clock=()=>Math.floor(Date.now()/1000)}={}){
   const relay=dictationRequest ? (fragment,options)=>dictationRequest('/api/dictate'+(fragment?'?fragment=1':''),{...options,method:'POST',redirect:'error'})
     : deviceDictationRelay(origin);
   const peers=new Map(),drafts=new Map(),reviews=new Map();
@@ -32,7 +45,7 @@ export function createLocalPreviewApi({session=new DeviceTelegram(storage), read
   const instance=crypto.randomUUID();
 
   function state(extra){
-    return {stage:session.stage,account:session.account,needsCredentials:true,chatDirectory:true,liveChanges:false,
+    return {stage:session.stage,account:session.account,needsCredentials:!appCredentials,chatDirectory:true,liveChanges:false,
       remembered:session.stage==='ready',deviceScope:'device-preview',bots:[],...extra};
   }
   function entry(name,id,input,entity,dialog={}){
@@ -146,8 +159,8 @@ export function createLocalPreviewApi({session=new DeviceTelegram(storage), read
     peers.clear();drafts.clear();reviews.clear();dialogList=null;dialogExpiry=0;
   }
   return {
-    session,
     visibleState:state,
+    signInWithQr: (input,options) => session.signInWithQr(appCredentials || input,options),
     async request(path,options={}){
       try{
         options.signal?.throwIfAborted();
@@ -158,7 +171,7 @@ export function createLocalPreviewApi({session=new DeviceTelegram(storage), read
         }
         if(route.startsWith('/api/auth/')){
           const op=route.slice('/api/auth/'.length),input=readBody(options);
-          if(op==='start')return json(state(await session.requestCode(input)));
+          if(op==='start')return json(state(await session.requestCode(appCredentials ? {phone:input.phone,...appCredentials} : input)));
           if(op==='code'){await session.submitCode(input.code);return json(state());}
           if(op==='password'){await session.submitPassword(input.password);return json(state());}
           if(op==='logout')await session.logout();
