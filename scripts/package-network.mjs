@@ -13,6 +13,8 @@ export const referenceOrigins = [
   // Copyright, attribution and license notices in the bundled libraries, fonts and dictionaries.
   'http://www.apache.org', 'https://www.apache.org', 'http://creativecommons.org',
   'https://creativecommons.org', 'http://scripts.sil.org', 'https://scripts.sil.org',
+  // Telegram RPC error messages contain help links and no calls to these hosts.
+  'https://core.telegram.org', 'https://fragment.com', 'https://docs.teleproto.dev',
   'https://github.com', 'https://aclanthology.org', 'http://www.ascendercorp.com',
   'https://fedoraproject.org',
 ];
@@ -26,7 +28,8 @@ export async function verifyPackageOrigins(directory, whitelist) {
     const path = join(entry.parentPath, entry.name);
     const content = (await readFile(path)).toString('latin1');
     // Include binary metadata as well as JS, styles, HTML and license files.
-    for (const [url] of content.matchAll(/https?:\/\/[^/\s"'<>`?#\x00-\x1f]+/gi)) {
+    for (const [match] of content.matchAll(/(?:https?|wss?):\/\/[^/\s"'<>`?#\x00-\x1f]+/gi)) {
+      const url=match.replace(/\.$/,'');
       let origin;
       try {
         const parsed = new URL(url);

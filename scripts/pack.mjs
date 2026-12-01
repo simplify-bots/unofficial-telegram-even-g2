@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { httpsOrigin } from '../endpoint.mjs';
 import { deepgramOrigin } from '../src/deepgram.js';
+import { telegramSocketOrigins } from '../src/telegram-connection-origins.js';
 import { setupOrigins, referenceOrigins, verifyPackageOrigins } from './package-network.mjs';
 import { packagedPdf } from './package-pdf.mjs';
 
@@ -13,12 +14,13 @@ const origin = httpsOrigin(process.argv[2] || process.env.BOT_DIALOG_PUBLIC_ORIG
 const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
 const sdk = pkg.dependencies['@evenrealities/even_hub_sdk'];
 const releases = join(root, 'release');
+const openRouterOrigin='https://openrouter.ai';
 await mkdir(releases, { recursive: true });
 const workspace = await mkdtemp(join(releases, '.pack-'));
 try {
   const dist = join(workspace, 'dist');
   const pdf = await packagedPdf(origin, workspace);
-  const whitelist = [origin, deepgramOrigin, ...setupOrigins, ...referenceOrigins];
+  const whitelist = [origin, deepgramOrigin, ...telegramSocketOrigins, ...setupOrigins, ...referenceOrigins];
   const manifest = {
     package_id: 'com.simplify.evenmessenger', edition: '202601', name: 'Unofficial Telegram',
     version: pkg.version, min_sdk_version: sdk, entrypoint: 'index.html',
@@ -26,7 +28,7 @@ try {
     permissions: [
       {
         name: 'network',
-        desc: 'Connect to the app server and to Deepgram when device-only dictation is configured. Setup links open when selected. Other listed origins identify PDF formats, SVG, font credits and licenses bundled with the app.',
+        desc: 'Sign in and read Telegram chats directly. Send confirmed summaries to OpenRouter and dictation to Deepgram or the app server, according to settings. Other origins are setup links and bundled asset references.',
         whitelist,
       },
       { name: 'g2-microphone', desc: 'Record a voice message or dictate a draft when you choose Record.' },
@@ -35,14 +37,14 @@ try {
   await build({
     root, base: './', publicDir: false,
     resolve: {alias: [pdf.alias]},
-    define: { 'import.meta.env.VITE_BOT_DIALOG_API': JSON.stringify(origin) },
+    define: { 'import.meta.env.VITE_BOT_DIALOG_API': JSON.stringify(origin), 'import.meta.env.VITE_DEVICE_TELEGRAM_PACKAGE': JSON.stringify('1') },
     plugins: [pdf.plugin, {
       name: 'packaged-network-policy',
       transformIndexHtml() {
-        // Setup links open in a separate tab. Device dictation connects directly to Deepgram.
+        // Restrict connections to the app server and the providers required by the device client.
         return [{tag:'meta', injectTo:'head-prepend', attrs:{
           'http-equiv':'Content-Security-Policy',
-          content:`default-src 'self' blob: data:; script-src 'self' blob: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; connect-src 'self' blob: data: ${origin} ${deepgramOrigin}`,
+          content:`default-src 'self' blob: data:; script-src 'self' blob: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; connect-src 'self' blob: data: ${origin} ${deepgramOrigin} ${openRouterOrigin} ${telegramSocketOrigins.join(' ')}`,
         }}];
       },
     }],

@@ -27,7 +27,7 @@ Open [the local browser preview](http://127.0.0.1:5174/?guest=1&preview=1&lang=e
 BOT_DIALOG_PORT=5174 BOT_DIALOG_LANG=en npm run simulator
 ```
 
-To build the installable Even G2 package against the hosted service, run the following command. For a self-hosted setup, supply your own HTTPS origin. The command writes `release/even-messenger-0.1.0.ehpk`.
+To build the installable Even G2 package against the hosted service, run the following command. For a self-hosted setup, supply your own HTTPS origin. The command writes `release/even-messenger-0.1.4.ehpk`.
 
 ```sh
 npm run pack:g2 -- https://g2.simplify-bots.com
@@ -36,6 +36,12 @@ npm run pack:g2 -- https://g2.simplify-bots.com
 To connect your own Telegram account, copy `.env.example` to `telegram.local.env` in the project directory, set `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` from [Telegram](https://my.telegram.org/apps), then restart the local server. Open [the companion](http://127.0.0.1:5174/), enter your number and the code Telegram sends. Connected accounts can read and send real messages.
 
 AI summaries and speech recognition are optional. Configure `OPENROUTER_API_KEY` and `DEEPGRAM_API_KEY` as server environment variables for self-hosting, or supply personal keys through **Voice & AI**. A summary uses the content the user selects and confirms. The hosted guest demo supplies limited team-funded access. Guest conversations are authored examples.
+
+### Direct Telegram connection
+
+Open [the hosted browser preview](https://g2.simplify-bots.com/?localTelegram=1&chat=me&preview=1) or [the local browser preview](http://127.0.0.1:5174/?localTelegram=1&chat=me&preview=1). Enter your own [Telegram API ID and API Hash](https://my.telegram.org/apps), then sign in with a QR code or a phone number. The same setup is available in the installable package. Store provider keys in **Voice & AI**. Telegram credentials are entered on the device and should never be added to repository files or build artifacts.
+
+The direct connection supports text in personal chats, regular groups and Saved Messages. The device reads from Telegram and keeps the Telegram session locally. A confirmed single-chat summary uses your OpenRouter key and goes directly to OpenRouter. Dictation uses either your own Deepgram key directly or the existing, limited application key through the hosted guest endpoint. The standard hosted sign-in is available for additional Telegram features.
 
 ### Checks
 

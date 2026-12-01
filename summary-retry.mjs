@@ -1,4 +1,11 @@
-import {setTimeout as sleep} from 'node:timers/promises';
+function sleep(ms, value, {signal}={}) {
+  signal?.throwIfAborted();
+  return new Promise((resolve,reject)=>{
+    const abort=()=>{clearTimeout(timer);reject(signal.reason);};
+    const timer=setTimeout(()=>{signal?.removeEventListener('abort',abort);resolve(value);},ms);
+    signal?.addEventListener('abort',abort,{once:true});
+  });
+}
 
 const delays=[1000,3000];
 export const summaryAttempts=delays.length+1;

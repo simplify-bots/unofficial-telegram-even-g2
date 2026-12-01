@@ -4,6 +4,14 @@ import {readdirSync, readFileSync} from 'node:fs';
 const distribution = new URL('./node_modules/pdfjs-dist/', import.meta.url);
 export default {
   plugins: [{
+    name: 'direct-telegram-transport-only',
+    enforce: 'pre',
+    transform(_code,id) {
+      if(!id.endsWith('/teleproto/network/transport/WebProxyTransport.js'))return;
+      // The pinned client re-exports this optional transport. The app only connects directly.
+      return "exports.WebProxyTransport = class WebProxyTransport { constructor() { throw Error('Telegram proxy transport is disabled.'); } };";
+    },
+  }, {
     name: 'bundled-pdf-resources',
     generateBundle() {
       for (const group of ['cmaps', 'standard_fonts', 'iccs', 'wasm']) {

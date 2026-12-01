@@ -37,7 +37,15 @@ function guestLocation(enabled){
   else {url.searchParams.delete('guest');url.searchParams.delete('preview');}
   return url;
 }
-const fetchAPI = (path, options) => fetch(apiURL(guestMode?'/api/guest/'+path.slice(5):path, apiOrigin), { ...options, redirect: 'error', credentials: apiOrigin ? 'omit' : 'same-origin' });
+const devicePackage=import.meta.env.VITE_DEVICE_TELEGRAM_PACKAGE==='1';
+const deviceAvailable=devicePackage || location.protocol==='https:' || location.hostname==='127.0.0.1';
+const localPreview=!guestMode && deviceAvailable && (devicePackage ||
+  new URLSearchParams(location.search).get('localTelegram')==='1');
+const localApi=localPreview ? import('./local-preview-api.js').then(module=>module.createLocalPreviewApi({origin:apiOrigin})) : null;
+const fetchAPI = async (path, options) => localApi ? (await localApi).request(path, options)
+  : fetch(apiURL(guestMode?'/api/guest/'+path.slice(5):path, apiOrigin), {
+    ...options, redirect: 'error', credentials: apiOrigin ? 'omit' : 'same-origin',
+  });
 import { createGlasses } from './glasses.js';
 import { GLASSES_APP_NAME, homeActions, hudModel } from './hud.js';
 import {hasSeenQuickTour,moveQuickTour,quickTourModel,rememberQuickTour,startQuickTour} from './quick-tour.js';
@@ -52,14 +60,15 @@ import {adjustCatchUpMinutes,guestAttestation,catchUpAttestation,channelCatchUpA
 import {readProgressStream} from './transcript-stream.js';
 
 const $ = selector => document.querySelector(selector);
-const phoneProviders=providerSettings($('#provider-settings'),api,mode=>{state.deepgramMode=mode;},guestMode);
+const phoneProviders=providerSettings($('#provider-settings'),api,mode=>{state.deepgramMode=mode;},guestMode,localPreview);
 const updateLanguagePicker=bindLanguagePicker($('.language-picker'),chooseLanguage);
 const query = new URLSearchParams(location.search);
 const traceDevice = (operation, result) => {
   if (query.get('diagnostics')==='1') console.info('[Even G2]',operation,result);
 };
 const simulatorLaunch = query.get('simulator') === '1';
-const storageKey = (apiOrigin ? 'bot-dialog-session:' + apiOrigin : 'bot-dialog-session')+(guestMode?':guest':'');
+const storageKey=localPreview?'even-device-ui-session':
+  (apiOrigin ? 'bot-dialog-session:' + apiOrigin : 'bot-dialog-session')+(guestMode?':guest':'');
 const sessionSummarySettings=new Map();
 const topicViews=new Set(['topics','forwardTopics','digestTopics']);
 const languageKey = 'even-interface-language-choice';
@@ -378,7 +387,14 @@ function samplePlayer(){
 function renderConnection() {
   const ready = state.stage === 'ready';
   const [title, description] = authTitles[state.stage] ?? authTitles.loading;
-  $('#try-guest').hidden=guestMode || ready || !['phone','loading'].includes(state.stage);
+  const deviceLink=$('#device-telegram-link');
+  deviceLink.hidden=!deviceAvailable || devicePackage || guestMode || state.stage!=='phone';
+  deviceLink.textContent=t(localPreview?'Обычный вход':'Войти напрямую в Telegram');
+  const deviceUrl=new URL(location.href);
+  if(localPreview)deviceUrl.searchParams.delete('localTelegram');
+  else deviceUrl.searchParams.set('localTelegram','1');
+  deviceLink.href=deviceUrl.href;
+  $('#try-guest').hidden=localPreview || guestMode || ready || !['phone','loading'].includes(state.stage);
   $('#try-guest').textContent=t('Попробовать без входа');
   $('#guest-tools').hidden=!guestMode || !ready;
   $('[data-guest-chat="studio_desk_bot"]').hidden=!state.guestWorkshop;
@@ -2441,7 +2457,9 @@ async function readCatchUp(confirm=false){
       view.summaryAttempt=progress;
       renderHud();
     }:undefined;
+    if(localPreview && confirm && !digestList)traceDevice('summary','openrouter-confirmed');
     const result=await api(path,input,{signal:request.signal,onProgress});
+    if(localPreview && confirm && !digestList && result.status==='ready')traceDevice('summary','received');
     if(current()){
       if(quickChat && !quickChat.topic && result.status==='topic'){
         forward({name:'digestTopics',target:quickChat.chat},{replace:true});void fetchTopics();return;
@@ -4623,6 +4641,11 @@ for (const [operation, form] of Object.entries(forms)) {
 }
 for (const control of document.querySelectorAll('.reset-auth')) {
   control.addEventListener('click', () => void authenticate('reset', {}));
+}
+if(localPreview){
+  void import('./local-preview-ui.js').then(({bindLocalPreview})=>bindLocalPreview({
+    auth:forms.start,errorBox:$('#auth-error'),api:localApi,applySession,
+  }));
 }
 $('#try-guest').onclick=()=>location.assign(guestLocation(true));
 $('#logout').addEventListener('click', async event=>{
