@@ -879,6 +879,7 @@ const lexicon = new Map([
   ['Подтвердить код','Confirm code','Confirmer le code'],['Изменить номер','Change number','Modifier le numéro'],
   ['Аккаунт Telegram','Telegram account','Compte Telegram'],
   ['Ожидаем Even G2','Waiting for Even G2','En attente des Even G2'],['Интерфейс G2 готов','G2 display ready','Écran G2 prêt'],
+  ['Симулятор G2 не подключился. Доступен экран предпросмотра.','The G2 simulator did not connect. The browser preview is available.','Le simulateur G2 ne s’est pas connecté. L’aperçu dans le navigateur est disponible.'],
   ['Ошибка подключения G2','G2 connection error','Erreur de connexion G2'],['Повторить подключение','Reconnect','Se reconnecter'],
   ['Предпросмотр G2','G2 preview','Aperçu G2'],['Нажатие','Click','Appuyer'],['Вверх','Up','Haut'],['Вниз','Down','Bas'],
   ['Прикрепить фото, видео или GIF','Attach photo, video or GIF','Joindre une photo, une vidéo ou un GIF'],

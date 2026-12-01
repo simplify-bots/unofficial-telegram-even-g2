@@ -5,7 +5,7 @@ import {catchUpOptions,catchUpWindow,summarizeWindow,summaryCoverage} from './pr
 import {spoilerPreview} from './rich-text.js';
 import {deviceDictationRelay} from './device-dictation-relay.js';
 import {apiURL} from '../endpoint.mjs';
-import {telegramAppCredentials} from '../device-telegram-config.mjs';
+import {telegramAppCredentials,telegramAppConfigPath} from '../device-telegram-config.mjs';
 
 const storage={get:key=>localStorage.getItem(key),set:(key,value)=>value?localStorage.setItem(key,value):localStorage.removeItem(key)};
 const json=(data,status=200)=>new Response(status===204?null:JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});
@@ -27,7 +27,7 @@ const names={
 
 export async function fetchDeviceTelegramCredentials(origin,request=fetch) {
   try {
-    const response=await request(apiURL('/api/device/telegram-config',origin),{
+    const response=await request(apiURL(telegramAppConfigPath,origin),{
       credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(3500),
     });
     return response.ok ? telegramAppCredentials((await response.json())?.credentials) : null;

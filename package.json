@@ -1,6 +1,6 @@
 {
   "name": "bot-dialog-g2",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,6 +8,7 @@
     "build": "vite build",
     "pack:g2": "node scripts/pack.mjs",
     "simulator": "node simulator.mjs",
+    "preview:local": "node scripts/local-preview.mjs",
     "assistant": "node assistant.mjs",
     "test": "node --test"
   },

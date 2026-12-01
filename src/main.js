@@ -42,7 +42,7 @@ const deviceAvailable=devicePackage || location.protocol==='https:' || location.
 const localPreview=!guestMode && deviceAvailable && (devicePackage ||
   new URLSearchParams(location.search).get('localTelegram')==='1');
 const localApi=localPreview ? import('./local-preview-api.js').then(async module=>module.createLocalPreviewApi({
-  origin:apiOrigin,appCredentials:devicePackage?null:await module.fetchDeviceTelegramCredentials(apiOrigin),
+  origin:apiOrigin,appCredentials:await module.fetchDeviceTelegramCredentials(apiOrigin),
 })) : null;
 const fetchAPI = async (path, options) => localApi ? (await localApi).request(path, options)
   : fetch(apiURL(guestMode?'/api/guest/'+path.slice(5):path, apiOrigin), {
@@ -99,7 +99,7 @@ for(const parent of document.querySelectorAll('form label, form button, form a, 
   for(const node of parent.childNodes) if(node.nodeType===Node.TEXT_NODE && node.textContent.trim())staticNodes.push([node,node.textContent]);
 }
 const staticAria=[...document.querySelectorAll('[aria-label]')].filter(el=>el.id!=='glass-preview').map(el=>[el,el.getAttribute('aria-label')]);
-let deviceStatus=guestMode?'Предпросмотр в браузере':'Ожидаем Even G2';
+let deviceStatus=guestMode || query.has('preview')?'Предпросмотр в браузере':'Ожидаем Even G2';
 function localizePhone() {
   document.documentElement.lang=language();
   updateLanguagePicker(previewLanguage || languagePreference);
@@ -4502,7 +4502,11 @@ const glasses = createGlasses(preview, onGlasses, connection => {
   $('#reopen-display').hidden=!closed;
   preview.closest('.preview').hidden=closed || !(guestMode || query.has('preview'));
   target.closest('.device-row').classList.toggle('connected', connection === 'connected');
-  deviceStatus = closed?'Экран очков закрыт':connection==='preview'?(guestMode?'Предпросмотр в браузере':'Ожидаем Even G2'):connection === 'connected' ? 'Интерфейс G2 готов' : 'Ошибка подключения G2';
+  if(closed)deviceStatus='Экран очков закрыт';
+  else if(connection==='connected')deviceStatus='Интерфейс G2 готов';
+  else if(connection==='preview')deviceStatus=preview.closest('.preview').hidden?'Ожидаем Even G2':'Предпросмотр в браузере';
+  else if(localSimulator && !preview.closest('.preview').hidden)deviceStatus='Симулятор G2 не подключился. Доступен экран предпросмотра.';
+  else deviceStatus='Ошибка подключения G2';
   target.textContent=t(deviceStatus);
 }, async (id, kind, source) => {
   let path = String(id).startsWith('sticker/') ? '/api/stickers/'+id.split('/')[1]+'/thumb'

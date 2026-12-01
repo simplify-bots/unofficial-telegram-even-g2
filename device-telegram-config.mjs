@@ -1,3 +1,5 @@
+export const telegramAppConfigPath='/api/device/telegram-config';
+
 export function telegramAppCredentials(input) {
   const apiId = Number(input?.apiId);
   const apiHash = typeof input?.apiHash === 'string' ? input.apiHash.trim().toLowerCase() : '';

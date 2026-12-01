@@ -27,7 +27,7 @@ Open [the local browser preview](http://127.0.0.1:5174/?guest=1&preview=1&lang=e
 BOT_DIALOG_PORT=5174 BOT_DIALOG_LANG=en npm run simulator
 ```
 
-To build the installable Even G2 package against the hosted service, run the following command. For a self-hosted setup, supply your own HTTPS origin. The command writes `release/even-messenger-0.1.4.ehpk`.
+To build the installable Even G2 package against the hosted service, run the following command. For a self-hosted setup, supply your own HTTPS origin. The command writes `release/even-messenger-0.1.5.ehpk`.
 
 ```sh
 npm run pack:g2 -- https://g2.simplify-bots.com
@@ -39,11 +39,15 @@ AI summaries and speech recognition are optional. Configure `OPENROUTER_API_KEY`
 
 ### Direct Telegram connection
 
-The [guest preview](http://127.0.0.1:5174/?guest=1&preview=1) works immediately after the setup commands above. To use your Telegram account, open the [direct sign-in preview](http://127.0.0.1:5174/?localTelegram=1&chat=me&preview=1). A fresh checkout has no shared Telegram app credentials. The sign-in form asks for your own [Telegram API ID and API Hash](https://my.telegram.org/apps), then offers QR or phone sign-in. The installable package also accepts credentials entered on the device. Provider keys go in **Voice & AI**.
+The [guest preview](http://127.0.0.1:5174/?guest=1&preview=1) works immediately after the setup commands above. To use your Telegram account, open the [direct sign-in preview](http://127.0.0.1:5174/?localTelegram=1&chat=me&preview=1). A fresh checkout has no shared Telegram app credentials. The sign-in form asks for your own [Telegram API ID and API Hash](https://my.telegram.org/apps), then offers QR or phone sign-in. Provider keys go in **Voice & AI**.
 
-For a hosted website, optionally set `BOT_DIALOG_DEVICE_TELEGRAM_API_ID` and `BOT_DIALOG_DEVICE_TELEGRAM_API_HASH` in the Node server environment before starting the service. Use a dedicated Telegram application pair. The browser reads it at runtime, so anyone using the hosted site can see that pair. The server ignores a pair that reuses the standard sign-in API ID or API Hash. Keep values out of Git and `.ehpk` files. The hosted preview is available at [g2.simplify-bots.com](https://g2.simplify-bots.com/?localTelegram=1&chat=me&preview=1).
+For a hosted site and a package built against it, optionally set `BOT_DIALOG_DEVICE_TELEGRAM_API_ID` and `BOT_DIALOG_DEVICE_TELEGRAM_API_HASH` in the Node server environment before starting the service. Use a dedicated Telegram application pair. The web client and packaged WebView read the pair at runtime from a public, credential-free configuration endpoint. When it responds with a valid pair, the form offers QR or phone sign-in immediately. If it is unavailable, the form asks for credentials entered on the device. The server ignores a pair that reuses the standard sign-in API ID or API Hash. Keep values out of Git and `.ehpk` files. The hosted preview is available at [g2.simplify-bots.com](https://g2.simplify-bots.com/?localTelegram=1&chat=me&preview=1).
 
 The direct connection supports text in personal chats, regular groups and Saved Messages. The device reads from Telegram and keeps the Telegram session locally. A confirmed single-chat summary uses your OpenRouter key and goes directly to OpenRouter. Dictation uses either your own Deepgram key directly or the existing, limited application key through the hosted guest endpoint. The standard hosted sign-in is available for additional Telegram features.
+
+### Preview with the hosted demo
+
+Run `npm run build` and `npm run preview:local` to start the [G2 preview on port 5184](http://127.0.0.1:5184/?guest=1&preview=1). This serves the local build and uses the hosted guest API for demo chats and app-key dictation. Direct Telegram sign-in asks for your own app credentials by default. To test the hosted configuration in this preview, run `EVEN_PREVIEW_USE_HOSTED_TELEGRAM_CONFIG=1 npm run preview:local`.
 
 ### Checks
 

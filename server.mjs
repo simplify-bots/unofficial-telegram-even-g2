@@ -44,7 +44,7 @@ import {checkAssistantUsername,createManagedAssistant,managedBotCapacity,recover
 import { assistantStore } from './assistant-store.mjs';
 import {updateAssistantPhoto} from './assistant-photo.mjs';
 import { managerKey } from './bot-api.mjs';
-import { publicDeviceTelegramCredentials } from './device-telegram-config.mjs';
+import { publicDeviceTelegramCredentials,telegramAppConfigPath } from './device-telegram-config.mjs';
 
 const dist = new URL('./dist/', import.meta.url);
 const port = Number(process.env.BOT_DIALOG_PORT) || 5173;
@@ -272,7 +272,7 @@ async function api(request, response, url) {
   if(url.pathname.startsWith('/api/guest/'))return guestDemo(request,response,url);
   const { pathname, searchParams } = url;
   const method = request.method;
-  if (pathname === '/api/device/telegram-config' && method === 'GET') {
+  if (pathname === telegramAppConfigPath && method === 'GET') {
     return json(response, 200, {credentials:publicDeviceTelegramCredentials(process.env,configuredCredentials)});
   }
   const token = request.headers.authorization?.replace(/^Bearer /, '');
@@ -919,10 +919,15 @@ const server = createServer((request, response) => {
     servePage(request, response, url.pathname).catch(() => json(response, 404, { error: 'Файл приложения не найден.' }));
     return;
   }
-  if (access.deviceMode) response.setHeader('Vary', 'Origin');
-  if (origin || request.method === 'POST' || request.method === 'OPTIONS') {
-    if (!access.allows(origin, host)) return json(response, 403, { error: 'Неизвестный источник запроса.' });
-    if (access.deviceMode) response.setHeader('Access-Control-Allow-Origin', origin);
+  if (request.method==='GET' && url.pathname===telegramAppConfigPath) {
+    // Packaged WebViews can have opaque origins. This resource contains only the public app configuration.
+    response.setHeader('Access-Control-Allow-Origin','*');
+  } else {
+    if (access.deviceMode) response.setHeader('Vary', 'Origin');
+    if (origin || request.method === 'POST' || request.method === 'OPTIONS') {
+      if (!access.allows(origin, host)) return json(response, 403, { error: 'Неизвестный источник запроса.' });
+      if (access.deviceMode) response.setHeader('Access-Control-Allow-Origin', origin);
+    }
   }
   if (request.method === 'OPTIONS') {
     if (!access.deviceMode || !preflightAllowed(request.headers['access-control-request-method'], request.headers['access-control-request-headers'])) {
