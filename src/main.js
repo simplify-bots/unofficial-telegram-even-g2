@@ -1513,7 +1513,7 @@ async function perform(operation, payload, miniApp=false) {
       return;
     }
     if (result.linkedChat) { openLinkedChat(result.linkedChat);return; }
-    if (result.web) { openWeb(result.web); return; }
+    if (result.web) { openWeb(result.web, miniApp); return; }
     if(result.scheduled){
       showFeed();
       forward({name:'scheduled',messages:[],loading:true});
@@ -2614,12 +2614,13 @@ function chooseRecipient(target,topic) {
 }
 
 let enqueueWeb;
-function openWeb(frame) {
+function openWeb(frame, miniApp) {
   if (!frame?.id || frame.closed) throw Error(t('Мини-приложение закрылось при запуске.'));
   const returnLabel={chats:'К чатам',profile:'В профиль'}[state.view.name] || 'Вернуться в чат';
-  state.web={...frame,focused:false,returnLabel};
+  state.web={...frame,focused:miniApp,returnLabel};
   enqueueWeb = webInput((action, input) => executeWeb(frame.id, action, input));
   forward({name:'web'});
+  if (miniApp) void webAct('next');
 }
 function webAct(action, input) {
   if (!['zoom','appearance'].includes(action) || !state.web || !enqueueWeb) return enqueueWeb?.(action, input);
@@ -4219,7 +4220,7 @@ function onGlasses({ action, value, disabled, token }) {
       }, result=>{
         if(!result || state.view!==view)return;
         if (view !== origin) state.view = state.stack.pop();
-        openWeb(result.web);
+        openWeb(result.web, true);
       }, 'Открыть приложение');
       return;
     }

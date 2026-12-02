@@ -8,6 +8,8 @@ import { Api, utils } from 'teleproto';
 import {stickerAnimation} from './sticker-animation.mjs';
 import {documentKind, documentLimits, documentSizeError, textCharset} from './src/document-format.js';
 import { Raw } from 'teleproto/events';
+import {audioNote,downloadSize,frameSize,videoMedia} from './src/telegram-media.js';
+export {audioNote,voiceWaveform} from './src/telegram-media.js';
 
 const playbackTypes=new Map(Object.entries({
   m4a:'audio/mp4',mp3:'audio/mpeg',aac:'audio/aac',wav:'audio/wav',ogg:'audio/ogg',oga:'audio/ogg',
@@ -66,11 +68,6 @@ export function attachmentDetails(message) {
   return {kind:'file',...details};
 }
 
-const frameSize = (sizes,minWidth=560) => (sizes || []).filter(s => s.w && s.h).sort((a,b) => a.w - b.w).find(s=>s.w >= minWidth)
-  ?? (sizes || []).filter(s=>s.w && s.h).sort((a,b)=>b.w-a.w)[0];
-// Teleproto resolves progressive JPEGs by the Telegram size label, not by the size object.
-const downloadSize=size=>size instanceof Api.PhotoSizeProgressive ? size.type : size;
-
 function documentThumbnail(doc) {
   const size=frameSize(doc?.thumbs,96) ?? doc?.thumbs?.find(s=>s instanceof Api.PhotoStrippedSize && s.bytes?.length);
   return downloadSize(size);
@@ -114,11 +111,8 @@ export function visualMedia(message,{reveal=false}={}) {
     const size=doc.attributes?.find(a=>a.w && a.h) || frameSize(doc.thumbs);
     return {kind:'gif',animated:true,key:String(doc.id),width:size?.w || 320,height:size?.h || 240,thumb:!!frameSize(doc.thumbs)};
   }
-  const video=doc.attributes?.find(a=>a instanceof Api.DocumentAttributeVideo);
-  if(video && ['video/mp4','video/webm'].includes(doc.mimeType)){
-    return {kind:video.roundMessage?'round':'video',key:String(doc.id),width:video.w || 320,height:video.h || 320,
-      duration:Math.max(0,Math.round(video.duration || 0)),sound:!video.nosound && !message.media?.nosoundVideo,thumb:!!frameSize(doc.thumbs)};
-  }
+  const video=videoMedia(message);
+  if(video)return video;
   if(message.media instanceof Api.MessageMediaDocument && imageDocumentType(doc) &&
       !doc.attributes.some(a=>a instanceof Api.DocumentAttributeCustomEmoji || a instanceof Api.DocumentAttributeAudio || a instanceof Api.DocumentAttributeVideo || a instanceof Api.DocumentAttributeAnimated)){
     const thumb=frameSize(doc.thumbs,180),size=doc.attributes.find(a=>a instanceof Api.DocumentAttributeImageSize && a.w>0 && a.h>0) || thumb;
@@ -127,34 +121,6 @@ export function visualMedia(message,{reveal=false}={}) {
       ...(previewOnly && {previewOnly:true}),width:size?.w || 1,height:size?.h || 1};
   }
   return null;
-}
-
-// Telegram packs voice waveform amplitudes in five-bit little-endian samples.
-export function voiceWaveform(bytes,columns=42) {
-  if (!(bytes instanceof Uint8Array) || !bytes.length) return undefined;
-  const count=Math.min(100,Math.floor(bytes.length*8/5));
-  const size=Math.min(count,columns);
-  return Array.from({length:size},(_,i)=>{
-    let peak=0;
-    for(let j=Math.floor(i*count/size);j<Math.floor((i+1)*count/size);j++){
-      const bit=j*5,offset=bit>>3;
-      const sample=((bytes[offset] | (bytes[offset+1] || 0)<<8) >> (bit%8)) & 31;
-      peak=Math.max(peak,sample);
-    }
-    return peak;
-  });
-}
-
-export function audioNote(message) {
-  const doc=message.document;
-  if(!doc || message.media?.ttlSeconds || message.media?.spoiler) return null;
-  const attr=doc.attributes.find(a=>a instanceof Api.DocumentAttributeAudio && a.voice ||
-    a instanceof Api.DocumentAttributeVideo && a.roundMessage);
-  if (!attr) return null;
-  const waveform=attr.voice && voiceWaveform(attr.waveform);
-  return {kind:attr.voice?'voice':'round',key:String(doc.id),duration:Math.max(0,Math.round(attr.duration || 0)),
-    ...(attr.roundMessage && (attr.nosound || message.media?.nosoundVideo) && {noSound:true}),
-    ...(message.mediaUnread?{unread:true}:{}),...(waveform?{waveform}:{})};
 }
 
 export function belongsToChat(message,entry) {

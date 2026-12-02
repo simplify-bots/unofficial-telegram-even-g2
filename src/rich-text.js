@@ -4,6 +4,7 @@ const types = new Map(Object.entries({
   MessageEntityStrike:16,MessageEntitySpoiler:32,MessageEntityBlockquote:64,
 }));
 const clusters=new Intl.Segmenter(undefined,{granularity:'grapheme'});
+const blockquote=types.get('MessageEntityBlockquote');
 const quoteHighlight=1024;
 function valid(e,size){return Number.isInteger(e.offset) && Number.isInteger(e.length) && e.offset>=0 && e.length>0 && e.offset<size;}
 export function spoilerPreview(text='',entities=[]) {
@@ -104,13 +105,19 @@ export function richLines(context,text,entities,width,reveal=false,passage) {
   return lines;
 }
 export function paintRichLine(context,line,left,base,paintEmoji) {
+  if(line.runs[0]?.style&blockquote){
+    context.fillStyle='#ccc';context.fillRect(left-7,base-17,2,22);
+  }
   for(const run of line.runs) {
     const {text,style,width}=run;
-    if(style&quoteHighlight){context.fillStyle='#444';context.fillRect(left,base-17,width,21);}
+    if(style&(quoteHighlight|blockquote)){
+      context.fillStyle=style&quoteHighlight?'#444':'#282828';
+      context.fillRect(left,base-17,width,22);
+    }
     if(style&32) {
       context.fillStyle='#555';context.fillRect(left,base-13,Math.max(1,width-1),14);
     } else {
-      context.font=richFont(style);context.fillStyle=style&64?'#aaa':'#fff';
+      context.font=richFont(style);context.fillStyle='#fff';
       if(style&4){context.fillStyle=style&quoteHighlight?'#555':'#222';context.fillRect(left,base-16,width,20);context.fillStyle='#ddd';}
       if(!run.emoji || !paintEmoji?.(run.emoji,left,base-width+4,width))context.fillText(text,left,base);
       if(style&8)context.fillRect(left,base+2,width,1);

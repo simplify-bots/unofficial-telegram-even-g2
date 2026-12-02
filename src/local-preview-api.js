@@ -6,6 +6,7 @@ import {spoilerPreview} from './rich-text.js';
 import {deviceDictationRelay} from './device-dictation-relay.js';
 import {apiURL} from '../endpoint.mjs';
 import {telegramAppCredentials,telegramAppConfigPath} from '../device-telegram-config.mjs';
+import {audioNote,downloadSize,frameSize,videoMedia} from './telegram-media.js';
 
 const storage={get:key=>localStorage.getItem(key),set:(key,value)=>value?localStorage.setItem(key,value):localStorage.removeItem(key)};
 const json=(data,status=200)=>new Response(status===204?null:JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});
@@ -14,6 +15,13 @@ const localError=(status,message)=>Object.assign(Error(message),{status});
 const protectedMedia=message=>message.noforwards || message.ttlPeriod || message.media?.ttlSeconds || message.media?.spoiler;
 const number=(value,fallback,max)=>Math.max(1,Math.min(max,Number(value)||fallback));
 const supportsChat=entity=>!(entity?.bot || entity?.broadcast || entity?.forum);
+const recordingLimit=32*1024*1024;
+const voiceTypes=new Map([['audio/ogg','audio/ogg'],['application/ogg','audio/ogg'],['audio/opus','audio/ogg'],
+  ['audio/mp4','audio/mp4'],['audio/mpeg','audio/mpeg'],['audio/webm','audio/webm'],['audio/wav','audio/wav']]);
+const textStyles=new Set(['MessageEntityBlockquote','MessageEntityBold','MessageEntityItalic','MessageEntityUnderline',
+  'MessageEntityStrike','MessageEntityCode','MessageEntityPre','MessageEntitySpoiler']);
+const textEntities=entities=>(entities || []).filter(entity=>textStyles.has(entity.className))
+  .map(({className,offset,length})=>({className,offset,length}));
 
 export const openRouterKeyName=owner=>'even-openrouter-device-v1:'+owner;
 const names={
@@ -90,10 +98,58 @@ export function createLocalPreviewApi({session=new DeviceTelegram(storage), read
   }
 
   function displayMessage(message){
-    return {id:message.id,date:message.date,text:spoilerPreview(message.message || '',message.entities),
-      out:!!message.out,replyId:message.replyTo?.replyToMsgId,protectedContent:!!message.noforwards,
-      sender:message.sender&&!message.out?utils.getDisplayName(message.sender):'',buttons:[],entities:[]};
+    const audio=audioNote(message);
+    const visual=audio?.kind==='round' ? videoMedia(message) : null;
+    const reply=message.replyTo;
+    const samePeer=!reply?.replyToPeerId || utils.getPeerId(reply.replyToPeerId)===utils.getPeerId(message.peerId);
+    return {id:message.id,date:message.date,text:message.message || '',entities:textEntities(message.entities),
+      out:!!message.out,replyId:samePeer?reply?.replyToMsgId:undefined,protectedContent:!!message.noforwards,
+      sender:message.sender&&!message.out?utils.getDisplayName(message.sender):'',buttons:[],
+      ...(audio && {audio:{...audio,canTranscribe:false}}),...(visual && {visual}),
+      ...(reply?.quoteText && {quoteText:reply.quoteText,quoteOffset:reply.quoteOffset,
+        quoteAuthor:reply.replyFrom?.fromName,quoteEntities:textEntities(reply.quoteEntities)})};
   }
+
+  function isChatMessage(message,chat){
+    return message instanceof Api.Message && !message.ttlPeriod && message.peerId &&
+      String(utils.getPeerId(message.peerId))===chat.id;
+  }
+
+  async function recording(client,chat,{id,key,kind,action,preview,signal}){
+    const unavailable=()=>localError(404,'Запись больше недоступна.');
+    const account=session.account;
+    const [message]=await client.getMessages(chat.input,{ids:[id]});
+    signal?.throwIfAborted();
+    if(session.account!==account)throw unavailable();
+    if(message?.id!==id || !isChatMessage(message,chat))throw unavailable();
+    const note=audioNote(message);
+    if(note?.key!==key)throw unavailable();
+    if(action==='played'){
+      if(!message.out && message.mediaUnread){
+        const peer=message.peerId;
+        const request=peer instanceof Api.PeerChannel
+          ? new Api.channels.ReadMessageContents({channel:utils.getInputChannel(chat.input),id:[id]})
+          : new Api.messages.ReadMessageContents({id:[id]});
+        await client.invoke(request);
+      }
+      return json({played:!message.out});
+    }
+    if(note.kind!==kind)throw unavailable();
+    const doc=message.document;
+    const type=kind==='voice'?voiceTypes.get(doc.mimeType):videoMedia(message) && doc.mimeType;
+    if(!type)throw unavailable();
+    const thumb=preview && frameSize(doc.thumbs,150);
+    if(preview && !thumb)throw unavailable();
+    const size=Number(doc.size);
+    if(!thumb && (!Number.isSafeInteger(size) || size<=0 || size>recordingLimit || note.duration>1200)){
+      throw localError(413,'Поддерживаются записи до 20 минут и 32 МБ.');
+    }
+    const bytes=await client.downloadMedia(message,{...(thumb && {thumb:downloadSize(thumb)}),signal,requestTimeout:15000});
+    signal?.throwIfAborted();
+    if(session.account!==account || !bytes?.length || bytes.length>recordingLimit || !thumb && bytes.length!==size)throw unavailable();
+    return new Response(bytes,{headers:{'Content-Type':thumb?'image/jpeg':type,'Cache-Control':'no-store'}});
+  }
+
   async function history(client,chat,params,older=false){
     const limit=number(params.get('limit'),40,100);
     const offsetId=older?Number(params.get('before'))||0:undefined;
@@ -195,6 +251,16 @@ export function createLocalPreviewApi({session=new DeviceTelegram(storage), read
           return json({owner,deepgram:{source:'app',hasKey:false,revision:0,mode:localStorage.getItem('even-preview-deepgram-mode:'+owner)||'always'},
             openrouter:{source:'app',hasKey:false,revision:0},recordings:[]});
         }
+        const note=/^\/api\/chats\/(-?\d+)\/(audio|media)\/(\d+)\/(\d+)(?:\/(listen|played))?$/.exec(route);
+        const recordingChat=note && peers.get(note[1]);
+        if(recordingChat && !params.has('asset') && !params.has('document')){
+          const [, , scope, id, key, action]=note;
+          const method=options.method || 'GET';
+          if(method==='GET' && (scope==='audio'?action==='listen':!action) || method==='POST' && scope==='audio' && action==='played'){
+            return await recording(client,recordingChat,{id:Number(id),key,kind:scope==='audio'?'voice':'round',action,
+              preview:scope==='media' && ['1','grid'].includes(params.get('preview')),signal:options.signal});
+          }
+        }
         const match=/^\/api\/chats\/(-?\d+)\/([\w-]+)$/.exec(route);
         if(options.method==='POST' && (route==='/api/dictate' || match?.[2]==='dictate')){
           const language=new Headers(options.headers).get('X-Even-Speech-Language') || 'ru';
@@ -205,6 +271,12 @@ export function createLocalPreviewApi({session=new DeviceTelegram(storage), read
         if(chat){
           const op=match[2];
           if(op==='history' || op==='older')return json(await history(client,chat,params,op==='older'));
+          if(op==='visible'){
+            const ids=[...new Set((params.get('ids') || '').split(',').map(Number))]
+              .filter(id=>Number.isSafeInteger(id) && id>0 && id<=2147483647).slice(0,20);
+            const messages=ids.length?await client.getMessages(chat.input,{ids}):[];
+            return json({messages:messages.filter(message=>isChatMessage(message,chat)).map(displayMessage)});
+          }
           if(op==='catch-up')return json(await catchUp(client,chat,readBody(options),options.signal));
           if(op==='profile')return json({...chat.row,commands:[]});
           if(op==='avatar')return json(null,204);
@@ -231,7 +303,7 @@ export function createLocalPreviewApi({session=new DeviceTelegram(storage), read
             await client.invoke(new Api.messages.SetTyping({peer:chat.input,action}));
             return json({});
           }
-          if(['visible','pin'].includes(op))return json({});
+          if(op==='pin')return json({});
         }
         return json({error:'Эта функция пока не подключена в локальном предпросмотре.'},404);
       }catch(error){

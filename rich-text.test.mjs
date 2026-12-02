@@ -6,6 +6,15 @@ import {attachmentCard} from './src/message-preview.js';
 import {messageActionView} from './src/message-actions.js';
 import {locateQuote} from './src/quote.js';
 const context=()=>({measureText:s=>({width:Array.from(s).length*10}),fillText(){},fillRect(){}});
+test('block quotes get a visible rail on each wrapped line and keep their text distinct',()=>{
+  const drawn=[];
+  const ctx={...context(),fillRect(...box){drawn.push({color:this.fillStyle,box});}};
+  const text='Intro\nQuoted words';
+  const lines=richLines(ctx,text,[{className:'MessageEntityBlockquote',offset:6,length:12}],65);
+  lines.forEach((line,i)=>paintRichLine(ctx,line,14,i*23+20));
+  assert.deepEqual(drawn.filter(d=>d.color==='#ccc').map(d=>d.box),[[7,26,2,22],[7,49,2,22]]);
+  assert.ok(drawn.some(d=>d.color==='#282828'));
+});
 test('a venue wraps its address, follows scrolling and allows copying only when the chat permits it',()=>{
   const info={kind:'place',name:'Example',point:'0, 2.1',address:'Long street name '.repeat(20)};
   const card=attachmentCard(info);

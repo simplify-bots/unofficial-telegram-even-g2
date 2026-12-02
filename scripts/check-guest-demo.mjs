@@ -209,10 +209,15 @@ try{
       assert.ok(attempts[1]-attempts[0]>=3000);
       assert.equal(failed.shift(),'429 /api/guest/chats/85/press');
       await page.unroute('**/api/guest/chats/85/press');
-      await chooseHud(ru?'Выбрать кнопку':'Select a button');
-      await hudButton('10:00').waitFor({state:'attached'});
+      const focusedWebButton=name=>hudButton(name).and(hud.locator('[aria-current=true]')).waitFor({state:'attached'});
+      await focusedWebButton('10:00');
+      await page.locator('[data-g2=down]').click();
+      await focusedWebButton('14:00');
+      await page.locator('[data-g2=up]').click();
+      await focusedWebButton('10:00');
       await screen.focus();await page.keyboard.press('ArrowDown');
-      await chooseHud('14:00');
+      await focusedWebButton('14:00');
+      await page.locator('[data-g2=click]').click();
       await chooseHud(book);
       const receipt=ru?'Твой учебный билет на мастерскую':'Your demo workshop ticket';
       await page.waitForFunction(s=>document.querySelector('.screen-reader-content')?.textContent.includes(s),receipt);
