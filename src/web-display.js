@@ -46,3 +46,7 @@ export function toneWebFrame(image, mediaRects, wasInverted = false, adaptPhotos
   }
   return inverted;
 }
+
+export const miniTheme = { bg_color:'#000000', text_color:'#ffffff', hint_color:'#aaaaaa', link_color:'#d4d4d4',
+  button_color:'#c2c2c2', button_text_color:'#000000', secondary_bg_color:'#181818', header_bg_color:'#000000',
+  section_bg_color:'#141414', section_header_text_color:'#ffffff', accent_text_color:'#eeeeee', subtitle_text_color:'#aaaaaa' };

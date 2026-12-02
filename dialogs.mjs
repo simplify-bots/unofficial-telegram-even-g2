@@ -1,29 +1,16 @@
 import { Api, utils } from 'teleproto';
+import {chatInfo,currentProfilePhotoId} from './src/telegram-chat-info.js';
 import {communityId, getJoinedCommunityRows, groupCommunityRows} from './communities.mjs';
 import { serviceText, describeService } from './service-messages.mjs';
 import { readForumBadgePage, rememberTopicInbox, rememberTopicOutbox, RepeatedTopicOffset, retryStaleTopicCount, topicInboxState, visibleUnreadTopicIds } from './forum-unread.mjs';
 import {servicePeer,withServiceRow} from './service-inbox.mjs';
 import { spoilerPreview } from './src/rich-text.js';
 import {readRichMessage} from './rich-message.mjs';
+import {badgeForMembers,byActivity,selectFolder,telegramFolders,unreadInFolder} from './src/telegram-folders.js';
+export {folderBadge,folderInfo,selectFolder} from './src/telegram-folders.js';
 
 const pageSize = 80;
 const idOf = peer => utils.getPeerId(peer).toString();
-const all = { id: 'all', title: 'Все чаты' };
-const archive = { id: 'archive', title: 'Архив' };
-
-export function folderInfo(filter, selfId) {
-  if (filter instanceof Api.DialogFilterDefault) return all;
-  const ids = peers => (peers || []).map(peer => peer instanceof Api.InputPeerSelf ? selfId : idOf(peer)).filter(Boolean);
-  return {
-    ...filter, id: String(filter.id), title: filter.title?.text || 'Папка',
-    titleEmoji:(filter.title?.entities || []).filter(e=>e instanceof Api.MessageEntityCustomEmoji)
-      .map(e=>({offset:e.offset,length:e.length,documentId:String(e.documentId)})),
-    titleFrozen:!!filter.titleNoanimate,pins: ids(filter.pinnedPeers),
-    includes: new Set(ids(filter.includePeers)),
-    excludes: new Set(ids(filter.excludePeers)),
-  };
-}
-
 export function mediaTitle(message) {
   if (message?.action) return serviceText(message);
   if(message?.richMessage){
@@ -45,63 +32,7 @@ export function mediaTitle(message) {
     MessageMediaGeoLive:'Геопозиция в реальном времени' }[message?.media?.className] || '';
 }
 
-export function telegramBadge(entity) {
-  if(entity.scam)return 'scam';
-  if(entity.fake)return 'fake';
-  if(entity.verified)return 'verified';
-  return undefined;
-}
-
-export function currentProfilePhotoId(entry) {
-  if (entry.row.kind === 'saved') return entry.entity.photo?.photoId?.toString() || null;
-  return entry.row.photo;
-}
-
-export function chatInfo(entity) {
-  if (entity instanceof Api.Community || entity instanceof Api.CommunityForbidden) {
-    return {id: idOf(entity), name: entity.title, kind: 'community', canSend: false, canVoice: false,
-      photo: entity.photo?.photoId?.toString() || null};
-  }
-  const self = Boolean(entity.self);
-  const kind = self ? 'saved' : entity.bot ? 'bot' : entity instanceof Api.User ? 'user'
-    : entity.broadcast ? 'channel' : 'group';
-  const roleCanPost = entity.creator || entity.adminRights?.postMessages;
-  const restrictions = [entity.bannedRights, ...(!entity.adminRights && !entity.creator ? [entity.defaultBannedRights] : [])]
-    .filter(right => right && (!right.untilDate || right.untilDate > Date.now() / 1000));
-  const allowed = !entity.deleted && !entity.left && !entity.deactivated && !/Forbidden/.test(entity.className)
-    && (kind !== 'channel' || roleCanPost) && !restrictions.some(r => r.sendMessages);
-  return { id: idOf(entity), name: self ? 'Избранное' : utils.getDisplayName(entity) || 'Удалённый аккаунт',
-    ...(kind === 'bot' && entity.botHasMainApp && !entity.deleted && {mainApp:true}),
-    communityId: entity.linkedCommunityId ? communityId(entity.linkedCommunityId) : undefined,
-    username: entity.username || '', kind, forum: !!(entity.forum || entity.botForumView), canSend: !!allowed && !restrictions.some(r => r.sendPlain),
-    canPhoto: !!allowed && !restrictions.some(r => r.sendPhotos || r.sendMedia),
-    canFile: !!allowed && !restrictions.some(r => r.sendDocs || r.sendMedia),
-    canVideo: !!allowed && !restrictions.some(r => r.sendVideos || r.sendMedia),
-    canSticker: !!allowed && !restrictions.some(r => r.sendStickers || r.sendMedia),
-    canGif: !!allowed && !restrictions.some(r => r.sendGifs || r.sendMedia),
-    canVoice: !!allowed && !restrictions.some(r => r.sendVoices || r.sendMedia),
-    canDeleteOthers: !!(entity.creator || entity.adminRights?.deleteMessages),
-    canEditPosts: kind==='channel' && !!(entity.creator || entity.adminRights?.editMessages),
-    messageLinks:entity instanceof Api.Channel, identityBadge:self?undefined:telegramBadge(entity),
-    protectedContent: !!entity.noforwards,
-    canPin: !entity.deleted && !entity.left && !entity.deactivated && !/Forbidden/.test(entity.className) &&
-      (kind === 'channel' ? !!(entity.creator || entity.adminRights?.editMessages)
-        : !!(entity.creator || entity.adminRights?.pinMessages || !restrictions.some(r=>r.pinMessages))),
-    presence: kind === 'user' ? presenceOf(entity.status) : null,
-    photo: !self && entity.photo?.photoId ? String(entity.photo.photoId) : null };
-}
-
-export function presenceOf(status) {
-  if (!status) return null;
-  switch(status.className) {
-    case 'UserStatusOnline': return {kind:'online',until:status.expires};
-    case 'UserStatusOffline': return {kind:'offline',at:status.wasOnline};
-    case 'UserStatusRecently': return {kind:'recent'};
-    case 'UserStatusLastWeek': return {kind:'week'};
-    case 'UserStatusLastMonth': return {kind:'month'};
-    default:return null;
-  }
-}
+export {chatInfo,currentProfilePhotoId,presenceOf,telegramBadge} from './src/telegram-chat-info.js';
 
 function summarize(dialog, defaults) {
   const entity = dialog.entity;
@@ -132,10 +63,6 @@ function summarize(dialog, defaults) {
     archived: raw.folderId === 1, pinned: !!dialog.pinned, muted: muteUntil > Date.now() / 1000, category };
 }
 
-// Web A filters forums by all topic read states, even in single-thread view.
-function folderMentions(row) { return row.folderMentions ?? row.mentions; }
-function unreadInFolder(row) { return (row.folderUnread ?? row.unread) || row.unreadMark || folderMentions(row); }
-
 function applyForumBadge(entry) {
   const {row,forumBadge:scan}=entry;
   row.unreadPending=entry.showTopicCount && scan.count === null;
@@ -143,36 +70,6 @@ function applyForumBadge(entry) {
   row.folderUnread=scan.folderUnread;
   row.folderMentions=scan.folderMentions;
   if(entry.showTopicCount){row.unread=scan.count;row.mentions=scan.mentions;}
-}
-
-function byActivity(a,b) {
-  return Math.max(b.date || 0,b.creationDate || 0) - Math.max(a.date || 0,a.creationDate || 0);
-}
-
-export function selectFolder(rows, folder) {
-  if (folder.id === 'all' || folder.id === 'archive') return rows.filter(row => !row.hiddenInMain && row.archived === (folder.id === 'archive'))
-    .sort((a,b)=>Number(b.pinned)-Number(a.pinned) || (a.pinned ? 0 : byActivity(a,b)));
-  const pins = new Map(folder.pins.map((id, i) => [id, i]));
-  return rows.filter(row => {
-    if (folder.excludes.has(row.id)) return false;
-    if (pins.has(row.id) || folder.includes.has(row.id)) return true;
-    if (folder.excludeArchived && row.archived) return false;
-    return folder[row.category] && !(folder.excludeMuted && row.muted && !folderMentions(row))
-      && !(folder.excludeRead && !unreadInFolder(row));
-  }).map(row => ({ ...row, pinned: pins.has(row.id) })).sort((a, b) =>
-    (pins.get(a.id) ?? Infinity) - (pins.get(b.id) ?? Infinity) || byActivity(a,b));
-}
-
-export function folderBadge(rows, folder) {
-  return badgeForMembers(selectFolder(rows, folder), folder);
-}
-
-function badgeForMembers(members, folder) {
-  const unread = members.filter(unreadInFolder);
-  const notifying = unread.filter(row => !row.muted || folderMentions(row));
-  const aggregate = folder.id === 'all' || folder.id === 'archive';
-  const count = unread.reduce((total, row) => total + (aggregate && row.kind === 'community' ? row.unread : 1), 0);
-  return { unread: count, muted: !!count && !notifying.length };
 }
 
 export class DialogDirectory {
@@ -195,9 +92,7 @@ export class DialogDirectory {
   async configure() {
     const { filters, tagsEnabled } = await this.client.getDialogFilters();
     const self = await this.client.getMe();
-    const folders = filters.map(filter => folderInfo(filter, String(self.id)));
-    if (!folders.some(folder => folder.id === 'all')) folders.unshift(all);
-    folders.push(archive);
+    const folders = telegramFolders(filters,String(self.id));
     const defaults = await Promise.all([Api.InputNotifyUsers, Api.InputNotifyChats, Api.InputNotifyBroadcasts].map(async Type =>
       (await this.client.invoke(new Api.account.GetNotifySettings({ peer: new Type() }))).muteUntil || 0));
     if (Date.now() >= (this.communityRetryAt || 0)) {

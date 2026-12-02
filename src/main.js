@@ -2616,6 +2616,7 @@ function chooseRecipient(target,topic) {
 let enqueueWeb;
 function openWeb(frame, miniApp) {
   if (!frame?.id || frame.closed) throw Error(t('Мини-приложение закрылось при запуске.'));
+  miniApp ||= frame.mini === true;
   const returnLabel={chats:'К чатам',profile:'В профиль'}[state.view.name] || 'Вернуться в чат';
   state.web={...frame,focused:miniApp,returnLabel};
   enqueueWeb = webInput((action, input) => executeWeb(frame.id, action, input));

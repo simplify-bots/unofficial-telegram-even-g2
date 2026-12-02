@@ -81,6 +81,7 @@ export function catchUpModel(view,scope,chatKind,guest=false){
         result.channel?t('Я получил явное согласие каждого автора передать внешнему ИИ-сервису его публикации и расшифровки за этот период для одной выжимки.'):
         t('Я получил отдельное согласие каждого участника передать внешнему ИИ-сервису сообщения и готовые расшифровки за этот период для одной выжимки.');
       panel.providerHint=t(result.changed?'Количество изменилось. Проверь обновлённые числа.':'Сервис указан на телефоне в разделе «Голос и ИИ».');
+      if(result.provider==='app')panel.providerHint+=' '+t('С ключом приложения подтверждённая сводка передаётся в OpenRouter через наш сервер.');
       actions.push({action:'catchUpConfirm',key:'confirm',label:t('Подтвердить и начать анализ')});
     }else if(result?.status==='restricted')panel.status=t(result.reason || 'AI-анализ этого чата недоступен при действующих ограничениях.');
     else if(result?.status==='topic')panel.status=t('Открой нужную тему для выжимки.');

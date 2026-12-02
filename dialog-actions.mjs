@@ -1,5 +1,5 @@
 import {Api,utils} from 'teleproto';
-import {AppError} from './telegram.mjs';
+import {AppError} from './src/app-error.js';
 import {confirmTopicRead, nextTopicOffset} from './forum-unread.mjs';
 
 async function readForum(client,entry,maxId){

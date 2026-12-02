@@ -1,4 +1,5 @@
 import {language,t} from './i18n.js';
+import {openRouterMode} from './device-summary-relay.js';
 
 const deviceKeyPrefix = 'even-deepgram-device-v1:';
 export function deviceDeepgram(owner) {
@@ -39,12 +40,15 @@ export function providerSettings(root,api,onMode,guest=false,localPreview=false)
   deviceOption.dataset.copy='Ключ на телефоне';
   const keyHint = find('.personal-key > small');
   const serverKeyHint = keyHint.dataset.copy;
-  const deviceKeyHint = 'Ключ и запись идут напрямую в Deepgram. Настройка действует для диктовки с очков.';
+  const deviceKeyHint = localPreview?'Диктовка и расшифровка своих записей идут напрямую в Deepgram. Для остальных записей используется Telegram.':
+    'Ключ и запись идут напрямую в Deepgram. Настройка действует для диктовки с очков.';
+  const appSummaryHint='С ключом приложения подтверждённая сводка передаётся в OpenRouter через наш сервер.';
   const deviceSupported = () => !guest && (service==='deepgram' || localPreview);
   const optionalSources=[...source.options];
   const routerStorageKey=()=> 'even-openrouter-device-v1:'+owner;
   const deviceSettings = () => !deviceSupported() || !owner ? null
-    : service==='deepgram' ? deviceDeepgram(owner) : {active:true,key:localStorage.getItem(routerStorageKey()) || ''};
+    : service==='deepgram' ? deviceDeepgram(owner) : {active:localStorage.getItem(openRouterMode(owner))!=='app',
+      key:localStorage.getItem(routerStorageKey()) || ''};
   const allowance=find('.demo-allowance');
   let owner=null,service='deepgram',model=null,busy=false,version=0,notice='';
   let usageTimer;
@@ -113,13 +117,16 @@ export function providerSettings(root,api,onMode,guest=false,localPreview=false)
     key.required=personal && !hasKey;
     keyHint.dataset.copy=onDevice?(isDeepgram?deviceKeyHint:'Ключ хранится в браузере. Подтверждённая сводка отправляется напрямую в OpenRouter.'):serverKeyHint;
     keyHint.textContent=t(keyHint.dataset.copy);
+    const routing=find('.device-summary-route');
+    routing.hidden=!localPreview || isDeepgram || source.value!=='app';
+    routing.textContent=t(appSummaryHint);
     key.placeholder=hasKey?t('Ключ сохранён · ввести новый'):t('Вставь API-ключ');
     find('.key-label').textContent=t('API-ключ '+info.name);
     find('.remove-key').hidden=!hasKey;
     find('.remove-key').textContent=t(guest?'Удалить ключ и вернуться к ключу приложения':'Удалить сохранённый ключ');
     find('.guest-key-note').hidden=!guest;
     for(const link of root.querySelectorAll('[data-link]'))link.href=info[link.dataset.link];
-    permissions.hidden=guest || !isDeepgram || !model;
+    permissions.hidden=guest || localPreview || !isDeepgram || !model;
     fields.disabled=busy || !model;
     find('.refresh-permissions').disabled=busy;
     status.textContent=t(notice);
@@ -135,9 +142,9 @@ export function providerSettings(root,api,onMode,guest=false,localPreview=false)
     mode.value=(device?.active && device.mode) || model?.deepgram.mode || 'fallback';
     if(localPreview){
       for(const option of optionalSources)option.remove();
-      if(service==='deepgram')source.add(optionalSources.find(option=>option.value==='app'),deviceOption);
+      source.add(optionalSources.find(option=>option.value==='app'),deviceOption);
     }
-    source.value=device?.active || localPreview && service==='openrouter'?'device':data?.source || 'app';
+    source.value=device?.active?'device':data?.source || 'app';
     key.value='';render();
   }
   function accept(data){
@@ -175,6 +182,7 @@ export function providerSettings(root,api,onMode,guest=false,localPreview=false)
         if(service==='openrouter'){
           if(value)localStorage.setItem(routerStorageKey(),value);
           else localStorage.removeItem(routerStorageKey());
+          localStorage.removeItem(openRouterMode(owner));
         }else{
           localStorage.setItem(deviceKeyPrefix+owner,JSON.stringify({active:true,key:value,mode:change.mode}));
           onMode(change.mode);
@@ -187,7 +195,7 @@ export function providerSettings(root,api,onMode,guest=false,localPreview=false)
       if(ticket!==version){if(data.owner===owner)onMode(data.deepgram.mode);return;}
       if(refill){
         const previous = change.action==='settings' && deviceSettings();
-        if(previous?.active)localStorage.setItem(deviceKeyPrefix+owner,JSON.stringify({...previous,active:false}));
+        if(service==='deepgram' && previous?.active)localStorage.setItem(deviceKeyPrefix+owner,JSON.stringify({...previous,active:false}));
         accept(data);fill();
       }
       else if(data.owner===owner)model.recordings=data.recordings;

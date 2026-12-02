@@ -1,5 +1,5 @@
 import {Api} from 'teleproto';
-import {AppError} from './telegram.mjs';
+import {AppError} from './src/app-error.js';
 
 export const indefinitely = 2147483647;
 const notifyPeer = entry => new Api.InputNotifyPeer({peer:entry.peer});

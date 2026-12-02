@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {Api,utils} from 'teleproto';
+import {forwardDestination} from './src/telegram-message-parts.js';
 import {getTopics,getProfile} from './chat-tools.mjs';
 import {chatInfo} from './dialogs.mjs';
 import {aroundMessage,scopedMessage} from './message-tools.mjs';
@@ -65,13 +66,7 @@ export async function resolveNamedMention(session,source,id,userId) {
   }
 }
 
-export function forwardDestination(header,mode) {
-  if(!header || header.imported)return null;
-  if(mode==='saved')return header.savedFromPeer && header.savedFromMsgId>0
-    ? {peer:header.savedFromPeer,post:header.savedFromMsgId} : null;
-  if(mode!=='author' || !header.fromId)return null;
-  return {peer:header.fromId,post:header.fromId instanceof Api.PeerChannel && header.channelPost>0 ? header.channelPost : null};
-}
+export {forwardDestination} from './src/telegram-message-parts.js';
 
 export async function resolveForwardOrigin(session,source,id,mode) {
   const client=session.authorized();

@@ -2,9 +2,7 @@ import {catchUpMessageLimit,defaultSummaryDetail,summaryDetails,validCatchUpMinu
 import {channelSummaryPoints,summaryParagraphs} from './channel-summary.js';
 import {planSummary,requestCatchUpText} from './openrouter-client.js';
 import {SummaryServiceError,withSummaryRetries} from '../summary-retry.mjs';
-class AppError extends Error {
-  constructor(status,message){super(message);this.status=status;}
-}
+import {AppError} from './app-error.js';
 const utf8Length=value=>new TextEncoder().encode(value).length;
 
 const tooLong='Слишком много текста. Выбери меньший охват.';

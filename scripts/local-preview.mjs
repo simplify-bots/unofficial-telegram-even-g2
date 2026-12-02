@@ -3,11 +3,13 @@ import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {serveTestClient} from './serve-test-client.mjs';
 import {telegramAppConfigPath} from '../device-telegram-config.mjs';
+import {deviceBrowserPath,deviceBrowserSessions} from '../device-browser.mjs';
 
 const port=Number(process.env.EVEN_PREVIEW_PORT || 5184);
 const localOrigin='http://127.0.0.1:'+port;
 const production='https://g2.simplify-bots.com';
 const useHostedTelegramConfig=process.env.EVEN_PREVIEW_USE_HOSTED_TELEGRAM_CONFIG==='1';
+const deviceBrowser=deviceBrowserSessions();
 const forwardedRequestHeaders=['accept','accept-language','authorization','content-type','range','x-even-username','x-even-speech-language'];
 const forwardedResponseHeaders=['accept-ranges','content-disposition','content-range','content-type','retry-after','x-even-text-color','x-content-type-options'];
 
@@ -52,12 +54,12 @@ function json(response,data,status=200) {
   response.end(JSON.stringify(data));
 }
 
-async function providerSettingsBody(request){
+async function requestBody(request,limit){
   const chunks=[];
   let length=0;
   for await (const chunk of request){
     length+=chunk.length;
-    if(length>4096)throw Object.assign(Error('Настройки превышают лимит.'),{status:413});
+    if(length>limit)throw Object.assign(Error('Запрос слишком велик.'),{status:413});
     chunks.push(chunk);
   }
   return Buffer.concat(chunks,length).toString('utf8');
@@ -74,7 +76,7 @@ async function proxyHosted(request,response,url){
   let body;
   if(method==='POST'){
     if(url.pathname==='/api/guest/providers'){
-      body=await providerSettingsBody(request);
+      body=await requestBody(request,4096);
       let settings;
       try{settings=JSON.parse(body);}catch{return json(response,{error:'Некорректные настройки.'},400);}
       if(!settings || settings.source!=='app' || Object.hasOwn(settings,'key')){
@@ -106,6 +108,14 @@ const server=createServer(async (request,response)=>{
     }
     const url=new URL(request.url,localOrigin);
     if(url.pathname.startsWith('/api/guest/'))return await proxyHosted(request,response,url);
+    if(url.pathname===deviceBrowserPath && request.method==='POST'){
+      const body=await requestBody(request,16384);
+      let input;
+      try {input=JSON.parse(body);}catch{return json(response,{error:'Некорректный запрос.'},400);}
+      if(!input || typeof input!=='object' || Array.isArray(input))return json(response,{error:'Некорректный запрос.'},400);
+      try {return json(response,await deviceBrowser(input));}
+      catch(error){return json(response,{error:error.message},error.status || 502);}
+    }
     if(url.pathname===telegramAppConfigPath && request.method==='GET'){
       if(useHostedTelegramConfig)return await proxyHosted(request,response,url);
       return json(response,{credentials:null});

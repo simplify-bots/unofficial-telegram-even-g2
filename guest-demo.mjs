@@ -14,6 +14,9 @@ import {scheduledTime} from './scheduled.mjs';
 import {guestUpload,guestMediaAsset,guestGifVisual,guestGifAsset} from './guest-attachments.mjs';
 import {guestWorld,guestEmojis,guestEmojiPacks,guestEmojiAsset} from './guest-data.mjs';
 import {telegramChatLink} from './src/telegram-links.js';
+import {deviceSummaryLimit,deviceSummaryPath,validateSummaryPayload} from './src/device-summary-relay.js';
+import {catchUpOptions,summarizeWindow} from './src/preview-summary.js';
+import {planSummary,requestCatchUpText} from './openrouter.mjs';
 import {guideUrl,workshopBot,workshopLanguage,workshopProfile,openGuestWorkshop,appendWorkshopReply} from './guest-workshop.mjs';
 
 const unavailable=()=>new AppError(400,'Действие недоступно для этого учебного сообщения.');
@@ -123,6 +126,13 @@ export function createGuestDemo({providers,json,readBody,readGlassesAudio,sendSu
     if(path==='/catch-up/example' && post){
       const input=await readBody(req,1024);
       return paid(()=>sendSummary(req,res,(signal,onAttempt)=>chatCatchUp({session:w.session,entry:null,input,signal,onAttempt,credentials:providers.summaryCredentials(owner),ask})));
+    }
+    if(url.pathname===deviceSummaryPath && post){
+      const input=await readBody(req,deviceSummaryLimit);
+      const options=catchUpOptions(input),payload=validateSummaryPayload(input);
+      return paid(()=>sendSummary(req,res,(signal,onAttempt)=>summarizeWindow({...options,...payload,
+        signal,onAttempt,credentials:providers.summaryCredentials(owner),authorize:()=>true,
+        ask:ask || requestCatchUpText,plan:planSummary})));
     }
     if(path==='/digest'){
       const data=post?await readBody(req,4096):{};

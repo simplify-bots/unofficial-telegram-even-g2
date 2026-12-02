@@ -22,13 +22,14 @@ const rows=[
   message(8,{media:doc(108,voice),peerId:new Api.PeerUser({userId:2n})}),
 ];
 
-async function setup(){
+async function setup(overrides={}){
   const calls=[];
   const client={
     async getInputEntity(){return new Api.InputPeerSelf();},
     async getMessages(_peer,{ids}){return ids?rows.filter(row=>ids.includes(row.id)):rows.slice(0,4).reverse();},
-    async downloadMedia(row,options){calls.push([row.id,options.thumb]);return new Uint8Array([1,2,3]);},
+    async downloadMedia(row,options){calls.push([row.id,options.thumb]);return new Uint8Array(options.thumb?[255,216,255]:[1,2,3]);},
     async invoke(rpc){calls.push([rpc.className,rpc.id]);},
+    ...overrides,
   };
   const session={account:{id:'1'},authorized:()=>client};
   const api=createLocalPreviewApi({session,dictationRequest:()=>assert.fail('Recordings should go directly to Telegram')});
@@ -68,10 +69,42 @@ test('the device loads voice, round video and its thumbnail directly with the ma
     const response=await request(path);
     assert.equal(response.status,200);
     assert.equal(response.headers.get('Content-Type'),type);
-    assert.deepEqual(new Uint8Array(await response.arrayBuffer()),new Uint8Array([1,2,3]));
+    assert.deepEqual(new Uint8Array(await response.arrayBuffer()),new Uint8Array(type==='image/jpeg'?[255,216,255]:[1,2,3]));
   }
   assert.deepEqual(await (await request('audio/4/104/played',{method:'POST'})).json(),{played:true});
   for(const path of ['audio/4/105/listen','media/4/104','media/7/107','audio/8/108/listen'])
     assert.equal((await request(path)).status,404);
   assert.deepEqual(calls,[[4,undefined],[5,'m'],[5,undefined],['messages.ReadMessageContents',[4]]]);
+});
+
+test('direct transcription works for both recording types and respects the Telegram limit',async ()=>{
+  const invoked=[];
+  let handler;
+  const {request,calls}=await setup({
+    addEventHandler(next){assert.equal(handler,undefined);handler=next;},
+    removeEventHandler(next){assert.equal(handler,next);handler=undefined;},
+    async invoke(rpc){
+      assert.equal(rpc.className,'messages.TranscribeAudio');
+      assert.ok(rpc.peer instanceof Api.InputPeerSelf);
+      invoked.push(rpc.msgId);
+      if(invoked.length===3)throw Object.assign(Error('quota'),{errorMessage:'FLOOD_WAIT_120'});
+      const text=rpc.msgId===4?'Голосовая запись':'Круглое видео';
+      handler({msgId:rpc.msgId,peer:peerId,transcriptionId:42n,text,pending:false});
+      return {pending:true,transcriptionId:42n};
+    },
+  });
+  const post=path=>request(path,{method:'POST'});
+  const voice=await post('audio/4/104/transcribe');
+  const round=await post('audio/5/105/transcribe');
+  assert.deepEqual(await voice.json(),{text:'Голосовая запись',provider:'telegram'});
+  assert.deepEqual(await round.json(),{text:'Круглое видео',provider:'telegram'});
+  assert.equal((await post('audio/5/999/transcribe')).status,404);
+  assert.equal((await post('audio/7/107/transcribe')).status,404);
+  assert.equal((await post('audio/8/108/transcribe')).status,404);
+  const limit=await post('audio/4/104/transcribe');
+  assert.equal(limit.status,422);
+  assert.match((await limit.json()).error,/лимит/);
+  assert.deepEqual(invoked,[4,5,4]);
+  assert.deepEqual(calls,[]);
+  assert.equal(handler,undefined);
 });

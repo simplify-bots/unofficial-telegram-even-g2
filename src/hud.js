@@ -237,8 +237,7 @@ function chatScene(state, entry) {
       const transcriptLabel=transcript?.loading?'Распознаём…':transcript?.expanded?'Свернуть':
         transcript?.noSpeech?'Развернуть':transcript?.text?'Показать текст':transcript?.pending?'Проверить':transcript?.error?'Повторить':'Прочитать';
       const audioRows=note ? [[
-        ...(note.canTranscribe!==false ?
-          [{...item(t(transcriptLabel),'readAudio',message.id,!!transcript?.loading),slot:'transcript',token:note.key,progress:!!transcript?.loading}] : []),
+        {...item(t(transcriptLabel),'readAudio',message.id,!!transcript?.loading),slot:'transcript',token:note.key,progress:!!transcript?.loading},
         ...(phoneAction?[phoneAction]:[]),
         ...(transcript?.expanded && entry?.canSend && !state.topic?.closed ?
           [{...item(t('Ответить'),'quickReply',message.id),slot:'reply'}] : []),

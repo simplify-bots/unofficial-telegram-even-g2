@@ -2,6 +2,9 @@ import {catchUpMessageLimit} from './catch-up-ranges.js';
 import {demoLimitMessages} from './demo-allowance.js';
 // Only interface copy is translated. Names, bot labels, commands and message text belong to Telegram.
 const lexicon = new Map([
+  ['Диктовка и расшифровка своих записей идут напрямую в Deepgram. Для остальных записей используется Telegram.','Dictation and transcription of your own recordings go directly to Deepgram. Other recordings use Telegram.','La dictée et la transcription de vos enregistrements passent directement par Deepgram. Les autres enregistrements passent par Telegram.'],
+  ['С ключом приложения подтверждённая сводка передаётся в OpenRouter через наш сервер.','With the app key, confirmed summary data goes to OpenRouter through our server.','Avec la clé de l’application, les données confirmées passent par notre serveur avant d’être envoyées à OpenRouter.'],
+  ['Проверь данные для сводки.','Check the data for the summary.','Vérifie les données de la synthèse.'],
   ['Открыть форум','Open the forum','Ouvrir le forum'],
   ['Зайди в тему и открой закреплённое сообщение.','Explore a topic and open its pinned message.','Ouvre un sujet et consulte son message épinglé.'],
   ["Для гостевой загрузки выбери файлы общим размером до 12 МБ.", "Choose files totalling up to 12 MB for the demo.", "Choisis des fichiers de 12 Mo au total maximum pour la démo."],
@@ -163,6 +166,12 @@ const lexicon = new Map([
   ['Для этой записи доступна только расшифровка Telegram.','This recording can only be transcribed by Telegram.','Seul Telegram peut transcrire cet enregistrement.'],
   ['Открой на телефоне «Голос и ИИ» → «Разрешения записей». Для этой записи нужны разрешения обоих участников.','Open Voice & AI → Recording permissions on the phone. Both people must allow this recording.','Sur le téléphone, ouvrez Voix et IA → Autorisations par enregistrement. Les deux personnes doivent accepter.'],
   ['Бесплатный лимит расшифровок Telegram исчерпан.','You have reached Telegram’s free transcription limit.','Votre limite de transcriptions gratuites Telegram est atteinte.'],
+  ['Не удалось открыть ссылку.','Could not open the link.','Impossible d’ouvrir le lien.'],
+  ['Поддерживаются публичные ссылки HTTP и HTTPS.','Only public HTTP and HTTPS links are supported.','Seuls les liens publics HTTP et HTTPS sont pris en charge.'],
+  ['Telegram не подтвердил запуск Mini App. Открой её ещё раз.','Telegram did not verify the Mini App launch. Open it again.','Telegram n’a pas validé le lancement de la Mini App. Rouvrez-la.'],
+  ['Браузер занят. Попробуй через минуту.','The browser is busy. Try again in a minute.','Le navigateur est occupé. Réessayez dans une minute.'],
+  ['Не удалось открыть страницу во встроенном браузере.','Could not open the page in the built-in browser.','Impossible d’ouvrir la page dans le navigateur intégré.'],
+  ['Неизвестное действие браузера.','Unknown browser action.','Action inconnue du navigateur.'],
   ['Настройки изменились. Повтори расшифровку.','Settings changed. Tap Transcribe again.','Les paramètres ont changé. Relancez la transcription.'],
   ['Диктовка отключена. Включи распознавание речи на телефоне в разделе «Голос и ИИ».','Dictation is off. Enable speech recognition under Voice & AI on your phone.','La dictée est désactivée. Activez la reconnaissance vocale dans Voix et IA sur votre téléphone.'],
   ['Ключ приложения для распознавания речи недоступен. Можно добавить свой ключ на телефоне.','The app’s speech recognition key is unavailable. You can add your own in the phone app.','La clé de reconnaissance vocale de l’application est indisponible. Vous pouvez ajouter la vôtre sur le téléphone.'],

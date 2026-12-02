@@ -45,6 +45,8 @@ import { assistantStore } from './assistant-store.mjs';
 import {updateAssistantPhoto} from './assistant-photo.mjs';
 import { managerKey } from './bot-api.mjs';
 import { publicDeviceTelegramCredentials,telegramAppConfigPath } from './device-telegram-config.mjs';
+import {deviceBrowserPath,deviceBrowserSessions} from './device-browser.mjs';
+import {deviceSummaryPath} from './src/device-summary-relay.js';
 
 const dist = new URL('./dist/', import.meta.url);
 const port = Number(process.env.BOT_DIALOG_PORT) || 5173;
@@ -267,6 +269,7 @@ async function recoverChat(session,id,topic,username) {
 }
 
 const guestDemo=createGuestDemo({providers:personalState.providers,json,readBody,readGlassesAudio,sendSummary});
+const deviceBrowser=deviceBrowserSessions();
 
 async function api(request, response, url) {
   if(url.pathname.startsWith('/api/guest/'))return guestDemo(request,response,url);
@@ -275,6 +278,7 @@ async function api(request, response, url) {
   if (pathname === telegramAppConfigPath && method === 'GET') {
     return json(response, 200, {credentials:publicDeviceTelegramCredentials(process.env,configuredCredentials)});
   }
+  if(pathname===deviceBrowserPath && method==='POST')return json(response,200,await deviceBrowser(await readBody(request)));
   const token = request.headers.authorization?.replace(/^Bearer /, '');
   let entry = token && sessions.get(token);
   if (pathname === '/api/session' && method === 'POST') {
@@ -910,6 +914,7 @@ async function api(request, response, url) {
 }
 
 const lastLocalError=new Map();
+const packagedDeviceRoutes=new Set([deviceBrowserPath,deviceSummaryPath,'/api/guest/session','/api/guest/dictate']);
 const server = createServer((request, response) => {
   const { host, origin } = request.headers;
   if (!access.acceptsHost(host)) return json(response, 403, { error: 'Неизвестный адрес сервера.' });
@@ -922,6 +927,9 @@ const server = createServer((request, response) => {
   if (request.method==='GET' && url.pathname===telegramAppConfigPath) {
     // Packaged WebViews can have opaque origins. This resource contains only the public app configuration.
     response.setHeader('Access-Control-Allow-Origin','*');
+  } else if(packagedDeviceRoutes.has(url.pathname) && origin==='null' && access.deviceMode){
+    response.setHeader('Access-Control-Allow-Origin','null');
+    response.setHeader('Vary','Origin');
   } else {
     if (access.deviceMode) response.setHeader('Vary', 'Origin');
     if (origin || request.method === 'POST' || request.method === 'OPTIONS') {

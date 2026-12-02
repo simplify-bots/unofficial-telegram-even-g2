@@ -1,7 +1,7 @@
 import {apiURL} from '../endpoint.mjs';
 
 // The existing guest quota applies. Keep this bearer independent of any Telegram account.
-export function deviceDictationRelay(origin,request=fetch){
+export function deviceGuestRelay(origin,request=fetch){
   let token, pending;
   async function getToken(){
     if(token)return token;
@@ -17,8 +17,7 @@ export function deviceDictationRelay(origin,request=fetch){
     })().finally(()=>{pending=undefined;});
     return pending;
   }
-  return async (fragment,{body,headers,signal})=>{
-    const path='/api/guest/dictate'+(fragment?'?fragment=1':'');
+  return async (path,{body,headers,signal})=>{
     for(let attempt=0;attempt<2;attempt++){
       signal?.throwIfAborted();
       const bearer=await getToken();
@@ -33,4 +32,9 @@ export function deviceDictationRelay(origin,request=fetch){
       await response.body?.cancel();
     }
   };
+}
+
+export function deviceDictationRelay(origin,request){
+  const relay=deviceGuestRelay(origin,request);
+  return (fragment,options)=>relay('/api/guest/dictate'+(fragment?'?fragment=1':''),options);
 }

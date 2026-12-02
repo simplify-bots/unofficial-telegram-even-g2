@@ -28,7 +28,7 @@ try {
     permissions: [
       {
         name: 'network',
-        desc: 'Sign in and read Telegram chats directly. Send confirmed summaries to OpenRouter and dictation to Deepgram or the app server, according to settings. Other origins are setup links and bundled asset references.',
+        desc: 'Connect directly to Telegram. Use OpenRouter and Deepgram directly or through the app server, according to settings. Mini Apps open through the app server using their temporary Telegram launch URL.',
         whitelist,
       },
       { name: 'g2-microphone', desc: 'Record a voice message or dictate a draft when you choose Record.' },

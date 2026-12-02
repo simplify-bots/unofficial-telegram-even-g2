@@ -3,10 +3,12 @@ import { createServer, request as httpRequest } from 'node:http';
 import { BlockList, connect, isIP } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright-core';
-import { miniButtonRows, miniButtonRowHeight } from './src/web-display.js';
+import { miniButtonRows, miniButtonRowHeight, miniTheme } from './src/web-display.js';
 import {createFormEditor} from './web-field.mjs';
 import {openWebSelect} from './web-select.mjs';
 import {adaptMiniLayout, miniLayoutStyle} from './mini-layout.mjs';
+
+export {miniTheme};
 
 const privateIPs = new BlockList();
 for (const [addr, bits] of [['0.0.0.0',8],['10.0.0.0',8],['100.64.0.0',10],['127.0.0.0',8],['169.254.0.0',16],
@@ -166,10 +168,6 @@ export function miniHost(theme) {
     if (name === 'web_app_request_phone') emit('phone_requested', {status:'cancelled'});
   } };
 }
-
-export const miniTheme = { bg_color:'#000000', text_color:'#ffffff', hint_color:'#aaaaaa', link_color:'#d4d4d4',
-  button_color:'#c2c2c2', button_text_color:'#000000', secondary_bg_color:'#181818', header_bg_color:'#000000',
-  section_bg_color:'#141414', section_header_text_color:'#ffffff', accent_text_color:'#eeeeee', subtitle_text_color:'#aaaaaa' };
 
 const contrastStyle = `
   @media (forced-colors: active) {
