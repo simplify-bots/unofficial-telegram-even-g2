@@ -95,7 +95,7 @@ function applyLanguage() {
 applyLanguage();
 // Record the original interface copy before account and Telegram data enter the document.
 const staticNodes=[];
-for(const parent of document.querySelectorAll('form label, form button, form a, #device-credential-hint, #assistant-setup > strong, #assistant-username-hint, #assistant-photo > *, #assistant-limit-help > *, #assistant-revoke, #assistant-disconnect p, #assistant-disconnect-cancel, #stop-playback, #reconnect, #reopen-display, #preview-title, .preview button, #media-import, .preview > p, #guest-examples-title, .guest-example > *')) {
+for(const parent of document.querySelectorAll('form label, form button, form a, #device-credential-hint, #assistant-setup > strong, #assistant-username-hint, #assistant-photo > *, #assistant-limit-help > *, #assistant-revoke, #assistant-disconnect p, #assistant-disconnect-cancel, #stop-playback, #reconnect, #reopen-display, #preview-title, .preview button, #media-import, .preview > p, #guest-examples-title, .guest-example > *, [data-guest-picker]')) {
   for(const node of parent.childNodes) if(node.nodeType===Node.TEXT_NODE && node.textContent.trim())staticNodes.push([node,node.textContent]);
 }
 const staticAria=[...document.querySelectorAll('[aria-label]')].filter(el=>el.id!=='glass-preview').map(el=>[el,el.getAttribute('aria-label')]);
