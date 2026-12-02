@@ -1,6 +1,6 @@
 import { Api, utils } from 'teleproto';
 import {chatInfo,currentProfilePhotoId} from './src/telegram-chat-info.js';
-import {communityId, getJoinedCommunityRows, groupCommunityRows} from './communities.mjs';
+import {getCommunityDetails, getJoinedCommunityRows, groupCommunityRows} from './communities.mjs';
 import { serviceText, describeService } from './service-messages.mjs';
 import { readForumBadgePage, rememberTopicInbox, rememberTopicOutbox, RepeatedTopicOffset, retryStaleTopicCount, topicInboxState, visibleUnreadTopicIds } from './forum-unread.mjs';
 import {servicePeer,withServiceRow} from './service-inbox.mjs';
@@ -418,19 +418,7 @@ export class DialogDirectory {
     if (!this.updated || Date.now() - this.updated > 300_000) await this.configure();
     const entry = this.communities.get(id);
     if (!entry) return null;
-    const result = await this.client.getCommunity(entry.peer);
-    const entities = new Map([...result.users, ...result.chats].map(entity => [idOf(entity), entity]));
-    const members = [];
-    for (const link of result.fullChat.linkedPeers) {
-      const memberId = idOf(link.peer), indexed = this.entries.get(memberId);
-      const entity = entities.get(memberId) || indexed?.entity;
-      if (link.visible === false || !entity || (entity.min && !indexed) || entity.deleted || /Forbidden/.test(entity.className)) continue;
-      const row = indexed?.row || chatInfo(entity);
-      const readable = !entity.left || !!link.canViewHistory;
-      if (readable && !indexed) this.entries.set(memberId, {name: row.name, entity, row, peer: utils.getInputPeer(entity)});
-      members.push({...row, readable});
-    }
-    return {community: entry.row, about: result.fullChat.about || '', members};
+    return getCommunityDetails(this.client,entry,this.entries,chatInfo);
   }
 
   async resolve(username) {

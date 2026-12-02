@@ -52,3 +52,20 @@ export function groupCommunityRows(rows, communities) {
   }
   return result;
 }
+
+export async function getCommunityDetails(client,entry,entries,chatInfo){
+  const idOf=peer=>String(utils.getPeerId(peer));
+  const result = await client.getCommunity(entry.peer);
+  const entities = new Map([...result.users, ...result.chats].map(entity => [idOf(entity), entity]));
+  const members = [];
+  for (const link of result.fullChat.linkedPeers) {
+    const memberId = idOf(link.peer), indexed = entries.get(memberId);
+    const entity = entities.get(memberId) || indexed?.entity;
+    if (link.visible === false || !entity || (entity.min && !indexed) || entity.deleted || /Forbidden/.test(entity.className)) continue;
+    const row = indexed?.row || chatInfo(entity);
+    const readable = !entity.left || !!link.canViewHistory;
+    if (readable && !indexed) entries.set(memberId, {name: row.name, entity, row, peer: utils.getInputPeer(entity)});
+    members.push({...row, readable});
+  }
+  return {community: entry.row, about: result.fullChat.about || '', members};
+}

@@ -1,9 +1,12 @@
 import {Api,utils} from 'teleproto';
 import {Buffer} from 'teleproto/platform/buffer/index';
+import {Raw} from 'teleproto/events';
+import {communityId,getCommunityDetails,getJoinedCommunityRows,groupCommunityRows} from '../communities.mjs';
 import {organizeDialog} from '../dialog-actions.mjs';
 import {changeNotifications,notificationState} from '../chat-notifications.mjs';
 import {mentionCandidates} from '../mentions.mjs';
 import {describeService} from '../service-messages.mjs';
+import {publishTyping,TypingActivity,typingUpdates} from '../typing.mjs';
 import {DeviceTelegram} from './device-telegram.js';
 import {catchUpAttestation,channelCatchUpAttestation} from './catch-up-ranges.js';
 import {catchUpOptions,catchUpWindow,summarizeWindow,summaryCoverage} from './preview-summary.js';
@@ -25,12 +28,13 @@ import {uploadDeviceAttachments} from './device-upload.js';
 import {replyKeyboardSnapshot} from './bot-reply.js';
 import {telegramChatLink} from './telegram-links.js';
 import {belongsToChat,describeButton,editKind,forwardDestination,reactionSummary} from './telegram-message-parts.js';
-import {presenceOf,telegramBadge} from './telegram-chat-info.js';
+import {chatInfo,presenceOf,telegramBadge} from './telegram-chat-info.js';
 import {getProfile,groupsInCommon} from './telegram-profiles.js';
 import {listProfilePhotos,loadProfilePhoto} from './telegram-profile-photos.js';
 import {createSavedOperations} from './telegram-saved.js';
 import {createSavedTagOperations,tagReaction} from './telegram-saved-tags.js';
 import {createBusinessOperations} from './telegram-business.js';
+import {createSponsoredOperations} from './telegram-sponsored.js';
 import {readRichMessage} from './telegram-rich-message.js';
 import {summarizeTelegramPost} from './telegram-post-summary.js';
 import {createDraftOperations,plainDraft} from './telegram-drafts.js';
@@ -46,6 +50,8 @@ import {getStickers,setFavoriteSticker,withSticker} from './telegram-sticker-lib
 import {savedGifs,saveMessageGif,withGif} from './telegram-gif-library.js';
 import {telegramTranscript} from './telegram-transcript.js';
 import {byActivity,folderBadge,selectFolder,telegramFolders} from './telegram-folders.js';
+import {messageUpdates,stickerUpdates} from './telegram-updates.js';
+import {ServiceInbox,servicePeer,serviceSignature,withServiceRow} from './telegram-service-inbox.js';
 
 const storage={get:key=>localStorage.getItem(key),set:(key,value)=>value?localStorage.setItem(key,value):localStorage.removeItem(key)};
 const json=(data,status=200)=>new Response(status===204?null:JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});
@@ -92,6 +98,8 @@ export function createLocalPreviewApi({session=new DeviceTelegram(storage), read
   const peers=new Map(),reviews=new Map(),emoji=new Map();
   let stickers={documents:new Map()},gifs={};
   let folderSettings,sources=[dialogSource(0),dialogSource(1)],revision=1;
+  let watch,dirtyAt=0,pinRevision=0,stickerRevision=0,gifRevision=0;
+  let serviceInbox=new ServiceInbox(),activity=new TypingActivity(),communities=new Map();
   let transcription;
   const instance=crypto.randomUUID();
   const query=createTelegramQuery(displayMessage);
@@ -108,6 +116,9 @@ export function createLocalPreviewApi({session=new DeviceTelegram(storage), read
   ])));
   const scheduled=createScheduledOperations(parts=>deviceVersion(encode(JSON.stringify(parts))));
   const business=createBusinessOperations(parts=>deviceVersion(encode(JSON.stringify(parts))),deviceRandomId);
+  const sponsors=createSponsoredOperations(query.scopedMessage,async bytes=>(await deviceVersion(bytes)).slice(0,24),
+    (client,source,visual,signal,preview)=>deviceMedia(client,source,visual.key,new URLSearchParams(
+      preview?{preview:preview==='grid'?'grid':'1'}:{}),signal));
   const drafts=createDraftOperations(query.scopedMessage,async (raw,topic)=>plainDraft(raw,topic,
     raw && !(raw instanceof Api.DraftMessageEmpty)?await deviceVersion(raw.getBytes()):'empty'));
   const polls=createPollOperations(pollSummary);
@@ -124,13 +135,58 @@ export function createLocalPreviewApi({session=new DeviceTelegram(storage), read
   }
 
   function state(extra){
-    return {stage:session.stage,account:session.account,needsCredentials:!appCredentials,chatDirectory:true,liveChanges:false,
+    if(session.stage==='ready' && !watch)watchUpdates(session.authorized(),session.account);
+    return {stage:session.stage,account:session.account,needsCredentials:!appCredentials,chatDirectory:true,liveChanges:!!watch,
       remembered:session.stage==='ready',deviceScope:'device-preview',bots:[],...extra};
+  }
+
+  function watchUpdates(client,account){
+    if(!client.addEventHandler)return;
+    const filter=new Raw({types:[...messageUpdates,...typingUpdates,Api.UpdateServiceNotification]});
+    const read=async update=>{
+      if(session.account!==account)return;
+      if(update instanceof Api.UpdateServiceNotification){
+        if(!update.message)return;
+        const key=await deviceVersion(encode(serviceSignature(update)));
+        if(session.account===account && serviceInbox.remember(update,key))revision++;
+        return;
+      }
+      if(typingUpdates.some(Type=>update instanceof Type)){activity.update(update,account.id);return;}
+      const name=update.className;
+      if(update.message?.peerId && update.message.fromId){
+        const reply=update.message.replyTo;
+        activity.sent(String(utils.getPeerId(update.message.peerId)),String(utils.getPeerId(update.message.fromId)),
+          reply?.forumTopic?reply.replyToTopId || reply.replyToMsgId:null);
+      }
+      if(name==='UpdateUserStatus'){
+        const entry=peers.get(String(update.userId));
+        if(entry)entry.row.presence=presenceOf(update.status);
+        return;
+      }
+      if(/^Update(DialogFilter|PinnedDialogs|DialogPinned|NotifySettings|Channel)$/.test(name) ||
+        ['UpdateDialogFilters','UpdateDialogFilterOrder'].includes(name))folderSettings=null;
+      if(stickerUpdates.some(Type=>update instanceof Type))stickerRevision++;
+      if(update instanceof Api.UpdateSavedGifs)gifRevision++;
+      if(['UpdatePinnedMessages','UpdatePinnedChannelMessages'].includes(name))pinRevision++;
+      if(['UpdateFolderPeers','UpdateDialogUnreadMark','UpdateNotifySettings'].includes(name)){
+        for(const peer of update.folderPeers?.map(item=>item.peer) || [update.peer?.peer || update.peer]){
+          try{
+            const entry=peers.get(String(utils.getPeerId(peer)));
+            if(entry && name==='UpdateDialogUnreadMark' && !update.savedPeerId)entry.row.unreadMark=!!update.unread;
+          }catch{/* Shared notification settings have no corresponding chat. */}
+        }
+      }
+      dirtyAt=Date.now();revision++;
+    };
+    const handler=update=>void read(update).catch(()=>{});
+    client.addEventHandler(handler,filter);
+    watch=()=>client.removeEventHandler(handler,filter);
   }
   function entry(name,id,input,entity,dialog={},archived=false){
     const kind=name==='me'?'saved':entity instanceof Api.User?(entity.bot?'bot':'user')
       :entity instanceof Api.Channel && entity.broadcast?'channel':'group';
     const raw=dialog.dialog;
+    const community=entity?.linkedCommunityId?communityId(entity.linkedCommunityId):undefined;
     const category=kind==='saved' || kind==='user' && entity?.contact?'contacts':
       {user:'nonContacts',bot:'bots',group:'groups',channel:'broadcasts'}[kind];
     const restrictions=[entity?.bannedRights,...(!entity?.adminRights && !entity?.creator?[entity?.defaultBannedRights]:[])]
@@ -143,6 +199,8 @@ export function createLocalPreviewApi({session=new DeviceTelegram(storage), read
       forum:!!(entity?.forum || entity?.botForumView),mainApp:!!(entity?.bot && entity.botHasMainApp),
       date:dialog.date || 0,unread:dialog.unreadCount || 0,unreadMark:!!raw?.unreadMark,mentions:raw?.unreadMentionsCount || 0,
       presence:kind==='user'?presenceOf(entity?.status):null,identityBadge:entity && kind!=='saved'?telegramBadge(entity):undefined,
+      communityId:community,...(community && {lastMessageDate:dialog.message?.date || dialog.date || 0,
+        inheritsCommunityMute:raw?.notifySettings?.muteUntil==null}),
       topMessage:raw?.topMessage,readInbox:raw?.readInboxMaxId,readOutbox:raw?.readOutboxMaxId,
       unreadReactions:raw?.unreadReactionsCount || 0,unreadPollVotes:raw?.unreadPollVotesCount || 0,
       preview:dialog.message?spoilerPreview(dialog.message.message || '',dialog.message.entities):'',
@@ -172,9 +230,12 @@ export function createLocalPreviewApi({session=new DeviceTelegram(storage), read
   function loadFolders(client,account){
     if(!folderSettings || folderSettings.expires<Date.now()){
       const request={expires:Date.now()+300000};
-      request.result=client.getDialogFilters().then(({filters,tagsEnabled})=>({
-        folders:telegramFolders(filters,account.id),showTags:!!(tagsEnabled && account.premium),
-      })).catch(error=>{
+      request.result=Promise.all([client.getDialogFilters(),
+        client.getJoinedCommunities?getJoinedCommunityRows(client).catch(()=>communities):communities])
+        .then(([{filters,tagsEnabled},joined])=>{
+          if(session.account===account)communities=joined;
+          return {folders:telegramFolders(filters,account.id),showTags:!!(tagsEnabled && account.premium)};
+        }).catch(error=>{
         if(folderSettings===request)folderSettings=null;
         throw error;
       });
@@ -197,7 +258,7 @@ export function createLocalPreviewApi({session=new DeviceTelegram(storage), read
   async function updateSource(client,source,account){
     if(source.pending)return source.pending;
     const {folder}=source;
-    const refresh=source.updated && Date.now()-source.updated>15000;
+    const refresh=source.updated && Date.now()-source.updated>(dirtyAt>source.updated?3500:15000);
     if(!refresh && source.done)return;
     const pending=(async()=>{
       if(refresh){
@@ -233,9 +294,13 @@ export function createLocalPreviewApi({session=new DeviceTelegram(storage), read
     const take=number(params.get('limit'),32,100000);
     const query=(params.get('q')||'').trim().replace(/^@/,'').toLowerCase().slice(0,80);
     const relevant=query || !['all','archive'].includes(folder.id)?sources:[sources[folder.id==='archive'?1:0]];
-    const directoryRows=()=>[own.row,...new Map(sources.flatMap(source=>[...source.rows])).values()];
+    const date=Number(params.get('deviceDate')),unread=Number(params.get('deviceUnread'));
+    const notice=Number.isSafeInteger(date) && date>0 && date<clock()+86400 && Number.isInteger(unread) && unread>=0 && unread<=64?{date,unread}:null;
+    if(notice && !peers.has(servicePeer))await recoverChat(client,new Api.PeerUser({userId:BigInt(servicePeer)})).catch(()=>{});
+    const directoryRows=()=>withServiceRow(groupCommunityRows([own.row,...new Map(sources.flatMap(source=>[...source.rows])).values()],
+      communities),peers.get(servicePeer),notice);
     const match=rows=>{
-      if(params.get('recipients')==='1')rows=rows.filter(row=>row.canSend);
+      if(params.get('recipients')==='1')rows=rows.filter(row=>row.canSend && row.id!==servicePeer);
       return query?rows.filter(row=>(row.name+' '+(row.username || '')).toLowerCase().includes(query)).sort(byActivity):
         selectFolder(rows,folder);
     };
@@ -530,7 +595,10 @@ export function createLocalPreviewApi({session=new DeviceTelegram(storage), read
 
   function clear(){
     browser.clear();
+    watch?.();watch=null;
     transcription?.abort();transcription=null;
+    dirtyAt=pinRevision=stickerRevision=gifRevision=0;
+    serviceInbox=new ServiceInbox();activity=new TypingActivity();communities=new Map();
     stickers={documents:new Map()};gifs={};
     peers.clear();reviews.clear();emoji.clear();folderSettings=null;sources=[dialogSource(0),dialogSource(1)];
   }
@@ -559,7 +627,8 @@ export function createLocalPreviewApi({session=new DeviceTelegram(storage), read
         if(route==='/api/browser' && options.method==='POST')return json(await browser.act(readBody(options),options.signal));
         if(route==='/api/chats')return json(await dialogs(client,params));
         if(route==='/api/chats/resolve')return json(await resolve(client,readBody(options).username));
-        if(route==='/api/changes')return json({revision,instance});
+        if(route==='/api/changes')return json({revision,instance,pinRevision,stickerRevision,gifRevision,
+          noticeRevision:serviceInbox.revision,activity:activity.visible(params.get('peer'),Number(params.get('topic')),id=>peers.get(id)?.row.name)});
         if(route==='/api/assistant')return json({online:false});
         if(route==='/api/digest'){
           const account=session.account;
@@ -578,7 +647,18 @@ export function createLocalPreviewApi({session=new DeviceTelegram(storage), read
             summary:args=>runSummary(owner,args),clock,provider:usesAppKey(owner)?'app':'device',signal:options.signal,
             isActive:()=>session.account===account}));
         }
-        if(route==='/api/service-notices')return json({items:[],instance,revision:0});
+        if(route==='/api/service-notices')return json({items:serviceInbox.since(Number(params.get('after')) || 0),instance,revision:serviceInbox.revision});
+        const community=/^\/api\/communities\/(-?\d+)(\/avatar)?$/.exec(route);
+        if(community){
+          const account=session.account;
+          await loadFolders(client,account);
+          const entry=communities.get(community[1]);
+          if(!entry || session.account!==account)throw localError(404,'Сообщество недоступно.');
+          if(!community[2])return json(await getCommunityDetails(client,entry,peers,chatInfo));
+          if(!entry.entity.photo)return json(null,204);
+          const bytes=await client.downloadProfilePhoto(entry.entity,{isBig:false,signal:options.signal,requestTimeout:15000});
+          return bytes?.length && session.account===account?new Response(bytes,{headers:{'Content-Type':'image/jpeg','Cache-Control':'no-store'}}):json(null,204);
+        }
         if(route==='/api/stickers' && options.method!=='POST')return json(await getStickers(client,stickers,params.get('pack')));
         if(route==='/api/stickers/favorite' && options.method==='POST'){
           const {id,favorite}=readBody(options);
@@ -693,6 +773,16 @@ export function createLocalPreviewApi({session=new DeviceTelegram(storage), read
           }
           if(op==='post-summary' && options.method==='POST')
             return json(await summarizeTelegramPost(client,chat,readBody(options),query.scopedMessage,displayMessage));
+          if(op==='sponsors'){
+            const post=params.has('post')?Number(params.get('post')):null;
+            if(post!==null && (!Number.isSafeInteger(post) || post<1 || post>2147483647))
+              throw localError(400,'Некорректная публикация.');
+            if(options.method==='POST')return json(await sponsors.sponsoredAction(client,chat,post,readBody(options)));
+            if(!params.has('asset'))return json(await sponsors.sponsoredMessages(client,chat,post));
+            const result=await sponsors.sponsoredAsset(client,chat,post,params.get('id'),params.get('asset'),params.get('preview')==='1',options.signal);
+            if(session.account!==account)throw localError(404,'Вложение недоступно.');
+            return result;
+          }
           if(op==='business-replies'){
             if(options.method!=='POST')return json(await business.businessReplies(client,chat,params.has('id')?Number(params.get('id')):null));
             const result=await business.sendBusinessReply(client,chat,readBody(options));revision++;return json(result);
@@ -867,13 +957,11 @@ export function createLocalPreviewApi({session=new DeviceTelegram(storage), read
           }
           if(op==='typing' && options.method==='POST'){
             const {kind}=readBody(options);
-            const action=kind==='typing'?new Api.SendMessageTypingAction():new Api.SendMessageCancelAction();
-            await client.invoke(new Api.messages.SetTyping({peer:chat.input,topMsgId:chat.topic,action}));
-            return json({});
+            return json({accepted:await publishTyping(client,chat,kind)});
           }
           if(op==='pin'){
             if(options.method!=='POST')return json(await query.pinnedBanner(client,chat,Number(params.get('before') || 0)));
-            const result=await query.pinMessage(client,chat,readBody(options));revision++;return json(result);
+            const result=await query.pinMessage(client,chat,readBody(options));revision++;pinRevision++;return json(result);
           }
         }
         return json({error:'Эта функция пока не подключена в локальном предпросмотре.'},404);
