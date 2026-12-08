@@ -3036,6 +3036,11 @@ function onGlasses({ action, value, disabled, token }) {
   }
   if(state.view.name==='profile' && ['galleryTab','profileShared','profilePhotos','profileMessage','notifications','commonGroups','polls','digestChoose','mainApp','community'].includes(action))
     state.view.focus={action,value};
+  if(action==='closeApp'){
+    if(homePanel){homePanel=null;renderHud();}
+    void glasses.requestExit(localSimulator).catch(()=>showNotice(t('Не удалось закрыть приложение. Попробуй ещё раз.')));
+    return;
+  }
   if(action==='homeActions'){
     homePanel={stage:state.stage,view:state.view,focus:value};renderHud();return;
   }
@@ -3043,16 +3048,6 @@ function onGlasses({ action, value, disabled, token }) {
     const panel=homePanel;
     if(action==='dismissHome' || action==='back'){homePanel=null;renderHud();return;}
     if(action==='homeFolders'){homePanel=null;renderHud();glasses.focusFolderTabs();return;}
-    if(action==='closeApp'){
-      const exit=glasses.requestExit(localSimulator);
-      homePanel=null;renderHud();
-      void exit.catch(()=>{
-        if(state.view!==panel.view || state.stage!==panel.stage || state.notice || homePanel)return;
-        homePanel={...panel,status:t('Не удалось закрыть приложение. Попробуй ещё раз.')};
-        renderHud();
-      });
-      return;
-    }
     if(action==='digest'){homePanel=null;renderHud();}
     if(action==='myProfile'){
       void loadView(async()=>{
@@ -4499,6 +4494,10 @@ function onGlasses({ action, value, disabled, token }) {
 }
 
 const glasses = createGlasses(preview, onGlasses, connection => {
+  if(connection==='simulatorExitRequested'){
+    $('#reopen-display').hidden=false;
+    return;
+  }
   const target = $('#device-status');
   const closed=connection==='closed';
   $('#reopen-display').hidden=!closed;
@@ -4535,7 +4534,7 @@ const glasses = createGlasses(preview, onGlasses, connection => {
 $('#reopen-display').addEventListener('click',async event=>{
   const button=event.currentTarget;
   button.disabled=true;
-  try{await glasses.reopenDisplay();}
+  try{await glasses.reopenDisplay(localSimulator);}
   catch{deviceStatus='Не удалось открыть экран G2.';$('#device-status').textContent=t(deviceStatus);}
   finally{button.disabled=false;}
 });

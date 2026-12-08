@@ -29,6 +29,7 @@ const tiles = Array.from({ length: 4 }, (_, index) => ({
 }));
 
 const shortcuts = {
+  home: { itemID: 23, itemName: 'Действия', action: 'homeActions' },
   folder: { itemID: 1, itemName: 'Сменить папку', action: 'folderTabs' },
   saved: { itemID: 2, itemName: 'Избранное', action: 'saved' },
   search: { itemID: 3, itemName: 'Найти чат', action: 'editor', value: 'search' },
@@ -97,7 +98,9 @@ function shortcutItems(model) {
   return model?.actions?.length ? [shortcuts.back] : [];
 }
 export function pageShortcuts(model) {
-  return shortcutItems(model).map(item=>({...item,itemName:t(item.itemName)}));
+  const items = shortcutItems(model);
+  if (model?.rootPage) items.push(shortcuts.home);
+  return items.map(item=>({...item,itemName:t(item.itemName)}));
 }
 const menuSignature=menu=>JSON.stringify(menu.map(a=>[a.itemID,a.itemName]));
 function makePage(menu, PageType) {
@@ -726,8 +729,7 @@ export function createGlasses(preview, onAction, onConnection, loadAvatar, loadM
   function back() {
     if(model?.sheet?.home){onAction({action:'dismissHome'});return;}
     if(model?.rootPage){
-      const {action,value}=model.actions[menuIndex] || {};
-      onAction({action:'homeActions',value:{index:menuIndex,action,value,folderNavigation}});
+      onAction({action:'closeApp'});
       return;
     }
     if (model?.directory && !model.directory.query && folderNavigation) {
@@ -1011,7 +1013,10 @@ export function createGlasses(preview, onAction, onConnection, loadAvatar, loadM
       if(!previous || previous.chatKey!==chosen.chatKey || previous.action!==chosen.action ||
           JSON.stringify(previous.value)!==JSON.stringify(chosen.value))return;
     }
-    onAction(chosen);
+    if (chosen.action==='homeActions') {
+      const {action,value}=model.actions[menuIndex] || {};
+      onAction({...chosen,value:{index:menuIndex,action,value,folderNavigation}});
+    } else onAction(chosen);
   }
 
   function restoreDisplay() {
@@ -1040,7 +1045,10 @@ export function createGlasses(preview, onAction, onConnection, loadAvatar, loadM
     const type = input.eventType;
     pendingChatTap=null;
     if (type===OsEventTypeList.FOREGROUND_ENTER_EVENT) {
-      if (displayState==='closed') restoreDisplay();
+      if (displayState==='closed') {
+        restoreDisplay();
+        onConnection('connected');
+      }
       else if (displayState==='active') {
         // The system menu covers the app. Its own buttons now own input and visibility.
         openMenuFrame=displayedFrame ?? frame;
@@ -1060,6 +1068,7 @@ export function createGlasses(preview, onAction, onConnection, loadAvatar, loadM
       displayEpoch++;
       displayState='closed';
       cancelVoice();
+      onConnection('closed');
       return;
     }
     if (displayState==='closed') return;
@@ -1132,19 +1141,25 @@ export function createGlasses(preview, onAction, onConnection, loadAvatar, loadM
       const epoch=++displayEpoch;
       displayState='exitPrompt';
       try{
-        if(bridge && !await bridge.shutDownPageContainer(1))throw Error(t('Не удалось закрыть приложение. Попробуй ещё раз.'));
-        if(epoch===displayEpoch && (!bridge || simulator)){
+        if (bridge) {
+          // The SDK acknowledges the request before the user decides. The host owns the dialog.
+          const accepted = await bridge.shutDownPageContainer(1);
+          if (epoch!==displayEpoch) return;
+          if (!accepted) restoreDisplay();
+          // Simulator 0.9.5 clears the page without sending SYSTEM_EXIT_EVENT.
+          else if (simulator) onConnection('simulatorExitRequested');
+        } else if (window.confirm(t('Закрыть приложение?'))) {
           displayState='closed';
           onConnection('closed');
-        }
+        } else restoreDisplay();
       }catch(error){
         if(epoch!==displayEpoch)return;
         restoreDisplay();
         throw error;
       }
     },
-    async reopenDisplay() {
-      if(displayState!=='closed')return;
+    async reopenDisplay(simulator) {
+      if(displayState!=='closed' && !(simulator && displayState==='exitPrompt'))return;
       if(bridge){
         const menu=pageShortcuts(model);
         if(await bridge.createStartUpPageContainer(makePage(menu,CreateStartUpPageContainer))!==0)
