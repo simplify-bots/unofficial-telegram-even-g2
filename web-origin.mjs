@@ -1,4 +1,22 @@
 import { httpsOrigin } from './endpoint.mjs';
+import {telegramAppConfigPath} from './device-telegram-config.mjs';
+import {deviceBrowserPath} from './src/device-browser-path.js';
+
+// Local package origins have no stable port. These routes never use account cookies.
+// The guest API issues its own isolated bearer. Keep real accounts on accessPolicy.
+export function packagedOrigin(path, method, source) {
+  if (method === 'GET' && path === telegramAppConfigPath) return '*';
+  if (!['GET','POST'].includes(method) ||
+      !(path.startsWith('/api/guest/') || (path === deviceBrowserPath && method === 'POST'))) return null;
+  if (source === 'null') return source;
+  if (!source) return null;
+  try {
+    const url = new URL(source);
+    if (url.origin === source && ['http:','https:'].includes(url.protocol) &&
+        ['127.0.0.1','localhost','[::1]'].includes(url.hostname)) return source;
+  } catch { /* Invalid origins are not trusted. */ }
+  return null;
+}
 
 export function accessPolicy(port, publicURL, webviewURL) {
   if (!publicURL && webviewURL) throw Error('BOT_DIALOG_WEBVIEW_ORIGIN требует BOT_DIALOG_PUBLIC_ORIGIN.');
@@ -18,7 +36,8 @@ export function accessPolicy(port, publicURL, webviewURL) {
   };
 }
 
-const requestHeaders = ['authorization', 'content-type', 'x-even-username', 'x-even-speech-language'];
+const requestHeaders = ['authorization', 'content-type', 'x-even-username', 'x-even-speech-language',
+  'accept', 'accept-language', 'range', 'cache-control', 'pragma'];
 
 export function preflightAllowed(method, headers) {
   const selected = (headers || '').toLowerCase().split(',').map(value => value.trim()).filter(Boolean);

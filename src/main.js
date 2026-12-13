@@ -42,7 +42,9 @@ const deviceAvailable=devicePackage || location.protocol==='https:' || location.
 const localPreview=!guestMode && deviceAvailable && (devicePackage ||
   new URLSearchParams(location.search).get('localTelegram')==='1');
 const localApi=localPreview ? import('./local-preview-api.js').then(async module=>module.createLocalPreviewApi({
-  origin:apiOrigin,appCredentials:await module.fetchDeviceTelegramCredentials(apiOrigin),
+  origin:apiOrigin,...(devicePackage
+    ? {loadCredentials:signal=>module.requestDeviceTelegramCredentials(apiOrigin,fetch,signal)}
+    : {appCredentials:await module.fetchDeviceTelegramCredentials(apiOrigin)}),
 })) : null;
 const fetchAPI = async (path, options) => localApi ? (await localApi).request(path, options)
   : fetch(apiURL(guestMode?'/api/guest/'+path.slice(5):path, apiOrigin), {
@@ -396,7 +398,7 @@ function renderConnection() {
   if(localPreview)deviceUrl.searchParams.delete('localTelegram');
   else deviceUrl.searchParams.set('localTelegram','1');
   deviceLink.href=deviceUrl.href;
-  $('#try-guest').hidden=localPreview || guestMode || ready || !['phone','loading'].includes(state.stage);
+  $('#try-guest').hidden=guestMode || !['phone','loading'].includes(state.stage);
   $('#try-guest').textContent=t('Попробовать без входа');
   $('#guest-tools').hidden=!guestMode || !ready;
   $('[data-guest-chat="studio_desk_bot"]').hidden=!state.guestWorkshop;
@@ -3444,7 +3446,8 @@ function onGlasses({ action, value, disabled, token }) {
       const origin=state.view;
       void loadView(()=>api(scoped('message-link?id='+value)),({link,guestTarget})=>{
         if(guestMode && guestTarget){
-          const demo=new URL(location.pathname,location.origin);
+          const demo=new URL(location.href);
+          demo.hash='';
           demo.search=new URLSearchParams({guest:'1',preview:'1',chat:guestTarget.chat,message:guestTarget.message,...(guestTarget.topic && {topic:guestTarget.topic})});
           link=demo.href;
         }
@@ -4591,6 +4594,7 @@ async function authenticate(operation, body, form) {
     if (result.stage === 'password') forms.password.elements.password.focus();
   } catch (error) {
     if (error.status === 401) { void boot(); return; }
+    if (devicePackage && operation==='start' && localApi) applySession((await localApi).visibleState());
     errorBox.textContent = t(error.message);
     errorBox.hidden = false;
     if (operation === 'password') form?.reset();

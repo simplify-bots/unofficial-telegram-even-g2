@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {publicDeviceTelegramCredentials} from './device-telegram-config.mjs';
-import {createLocalPreviewApi,fetchDeviceTelegramCredentials} from './src/local-preview-api.js';
+import {createLocalPreviewApi,fetchDeviceTelegramCredentials,requestDeviceTelegramCredentials} from './src/local-preview-api.js';
 
 const app = {apiId:12345,apiHash:'ab'.repeat(16)};
 const own = {apiId:23456,apiHash:'cd'.repeat(16)};
@@ -28,6 +28,41 @@ test('loads the designated pair without cookies and falls back to personal entry
   }),app);
   assert.equal(await fetchDeviceTelegramCredentials(origin,async ()=>Response.json({credentials:{...app,apiHash:'bad'}})),null);
   assert.equal(await fetchDeviceTelegramCredentials(origin,async ()=>{throw Error('offline');}),null);
+});
+
+test('packaged login waits for explicit action, retries a failed request and reuses the successful pair',async ()=>{
+  let requests=0,phoneInput,qrInput;
+  const session={stage:'phone',async bootstrap(){},async requestCode(input){phoneInput=input;},async signInWithQr(input){qrInput=input;}};
+  const client=createLocalPreviewApi({session,loadCredentials:signal=>requestDeviceTelegramCredentials('https://example.test',
+    async ()=>++requests===1 ? new Response('',{status:503}) : Response.json({credentials:app}),signal)});
+  assert.equal((await (await client.request('/api/session')).json()).needsCredentials,false);
+  assert.equal(requests,0);
+  await assert.rejects(client.signInWithQr(own,{}),{status:503});
+  assert.equal(qrInput,undefined);
+  assert.equal(client.visibleState().needsCredentials,false);
+  const phone='+33612345678';
+  const result=await client.request('/api/auth/start',{method:'POST',body:JSON.stringify({phone,...own})});
+  assert.equal(result.status,200);
+  assert.deepEqual(phoneInput,{phone,...app});
+  await client.signInWithQr(own,{});
+  assert.deepEqual(qrInput,app);
+  assert.equal(requests,2);
+});
+
+test('cancelled QR never starts Telegram and a self-hosted empty configuration allows manual setup',async ()=>{
+  let calls=0;
+  const session={stage:'phone',async signInWithQr(){calls++;}};
+  const controller=new AbortController();
+  const client=createLocalPreviewApi({session,loadCredentials:async signal=>{
+    if(signal){controller.abort();return app;}
+    return null;
+  }});
+  await assert.rejects(client.signInWithQr(own,{signal:controller.signal}),{name:'AbortError'});
+  assert.equal(calls,0);
+  await assert.rejects(client.signInWithQr(own,{}),{status:400});
+  assert.equal(client.visibleState().needsCredentials,true);
+  await client.signInWithQr(own,{});
+  assert.equal(calls,1);
 });
 
 for (const appCredentials of [null,app]) {

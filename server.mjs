@@ -39,14 +39,13 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { AppError, configuredCredentials, fullArticle, groupMessageAvatar, HISTORY_LIMIT, TelegramSession, safeError } from './telegram.mjs';
 import { createSessionStore, privateStateRoot } from './session-store.mjs';
-import { accessPolicy, preflightAllowed, allowedRequestHeaders } from './web-origin.mjs';
+import { accessPolicy, packagedOrigin, preflightAllowed, allowedRequestHeaders } from './web-origin.mjs';
 import {checkAssistantUsername,createManagedAssistant,managedBotCapacity,recoverManagedAssistant,startPersonalChat} from './managed-creation.mjs';
 import { assistantStore } from './assistant-store.mjs';
 import {updateAssistantPhoto} from './assistant-photo.mjs';
 import { managerKey } from './bot-api.mjs';
 import { publicDeviceTelegramCredentials,telegramAppConfigPath } from './device-telegram-config.mjs';
 import {deviceBrowserPath,deviceBrowserSessions} from './device-browser.mjs';
-import {deviceSummaryPath} from './src/device-summary-relay.js';
 
 const dist = new URL('./dist/', import.meta.url);
 const port = Number(process.env.BOT_DIALOG_PORT) || 5173;
@@ -914,7 +913,6 @@ async function api(request, response, url) {
 }
 
 const lastLocalError=new Map();
-const packagedDeviceRoutes=new Set([deviceBrowserPath,deviceSummaryPath,'/api/guest/session','/api/guest/dictate']);
 const server = createServer((request, response) => {
   const { host, origin } = request.headers;
   if (!access.acceptsHost(host)) return json(response, 403, { error: 'Неизвестный адрес сервера.' });
@@ -924,12 +922,11 @@ const server = createServer((request, response) => {
     servePage(request, response, url.pathname).catch(() => json(response, 404, { error: 'Файл приложения не найден.' }));
     return;
   }
-  if (request.method==='GET' && url.pathname===telegramAppConfigPath) {
-    // Packaged WebViews can have opaque origins. This resource contains only the public app configuration.
-    response.setHeader('Access-Control-Allow-Origin','*');
-  } else if(packagedDeviceRoutes.has(url.pathname) && origin==='null' && access.deviceMode){
-    response.setHeader('Access-Control-Allow-Origin','null');
-    response.setHeader('Vary','Origin');
+  const method=request.method==='OPTIONS' ? request.headers['access-control-request-method'] : request.method;
+  const permitted=access.deviceMode && packagedOrigin(url.pathname,method,origin);
+  if (permitted) {
+    response.setHeader('Access-Control-Allow-Origin',permitted);
+    if (permitted!=='*') response.setHeader('Vary','Origin');
   } else {
     if (access.deviceMode) response.setHeader('Vary', 'Origin');
     if (origin || request.method === 'POST' || request.method === 'OPTIONS') {

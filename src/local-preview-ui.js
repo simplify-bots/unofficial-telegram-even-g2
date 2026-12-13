@@ -69,7 +69,8 @@ export function bindLocalPreview({auth,errorBox,api,applySession}){
       auth.reset();
     }catch(error){
       if(!controller.signal.aborted){
-        errorBox.textContent=error.errorMessage?t('Telegram не подтвердил вход. Проверь реквизиты или попробуй вход по номеру.'):error.message;
+        if(local.visibleState().needsCredentials)applySession(local.visibleState());
+        errorBox.textContent=error.errorMessage?t('Telegram не подтвердил вход. Проверь реквизиты или попробуй вход по номеру.'):t(error.message);
         errorBox.hidden=false;
       }
     }finally{

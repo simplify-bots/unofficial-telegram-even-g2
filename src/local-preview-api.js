@@ -78,19 +78,33 @@ const names={
   AUTH_KEY_UNREGISTERED:'Сессия Telegram недействительна. Войди заново.',
 };
 
-export async function fetchDeviceTelegramCredentials(origin,request=fetch) {
+export async function requestDeviceTelegramCredentials(origin,request=fetch,signal) {
+  const controller=new AbortController();
+  const abort=()=>controller.abort();
+  if(signal?.aborted)throw signal.reason;
+  signal?.addEventListener('abort',abort,{once:true});
+  const timer=setTimeout(abort,10000);
   try {
     const response=await request(apiURL(telegramAppConfigPath,origin),{
-      credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(3500),
+      credentials:'omit',cache:'no-store',redirect:'error',signal:controller.signal,
     });
-    return response.ok ? telegramAppCredentials((await response.json())?.credentials) : null;
+    if(!response.ok)throw Error();
+    return telegramAppCredentials((await response.json())?.credentials);
   } catch {
-    return null;
+    if(signal?.aborted)throw signal.reason;
+    throw localError(503,'Не удалось подключиться к серверу. Проверь соединение и повтори.');
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort',abort);
   }
 }
 
+export async function fetchDeviceTelegramCredentials(origin,request=fetch) {
+  return requestDeviceTelegramCredentials(origin,request).catch(()=>null);
+}
+
 export function createLocalPreviewApi({session=new DeviceTelegram(storage), readKey=owner=>localStorage.getItem(openRouterKeyName(owner)),
-  appCredentials=null, dictationRequest,browserRequest,digestStorage=storage, origin='', summary=summarizeWindow,
+  appCredentials=null, loadCredentials, dictationRequest,browserRequest,digestStorage=storage, origin='', summary=summarizeWindow,
   hostedSummary,readDeepgram=owner=>typeof localStorage!=='undefined'?deviceDeepgram(owner):null,
   recordingTranscript=deviceRecordingTranscript,clock=()=>Math.floor(Date.now()/1000)}={}){
   const relay=dictationRequest ? (fragment,options)=>dictationRequest('/api/dictate'+(fragment?'?fragment=1':''),{...options,method:'POST',redirect:'error'})
@@ -134,9 +148,20 @@ export function createLocalPreviewApi({session=new DeviceTelegram(storage), read
     return app ? appSummary({...args,authorize}) : summary({...args,credentials:()=>({key}),authorize});
   }
 
+  // Cold launches, restored sessions and guest mode do not need the public login configuration.
+  async function loginCredentials(input,signal){
+    if(!appCredentials && loadCredentials){
+      const pair=await loadCredentials(signal);
+      if(signal?.aborted)throw signal.reason;
+      appCredentials=pair;
+      loadCredentials=null;
+      if(!pair)throw localError(400,'Для прямого входа по номеру или QR-коду введи API ID и API Hash своего приложения Telegram.');
+    }
+    return appCredentials || input;
+  }
   function state(extra){
     if(session.stage==='ready' && !watch)watchUpdates(session.authorized(),session.account);
-    return {stage:session.stage,account:session.account,needsCredentials:!appCredentials,chatDirectory:true,liveChanges:!!watch,
+    return {stage:session.stage,account:session.account,needsCredentials:!appCredentials && !loadCredentials,chatDirectory:true,liveChanges:!!watch,
       remembered:session.stage==='ready',deviceScope:'device-preview',bots:[],...extra};
   }
 
@@ -604,7 +629,7 @@ export function createLocalPreviewApi({session=new DeviceTelegram(storage), read
   }
   return {
     visibleState:state,
-    signInWithQr: (input,options) => session.signInWithQr(appCredentials || input,options),
+    signInWithQr: async (input,options) => session.signInWithQr(await loginCredentials(input,options?.signal),options),
     async request(path,options={}){
       try{
         options.signal?.throwIfAborted();
@@ -615,7 +640,10 @@ export function createLocalPreviewApi({session=new DeviceTelegram(storage), read
         }
         if(route.startsWith('/api/auth/')){
           const op=route.slice('/api/auth/'.length),input=readBody(options);
-          if(op==='start')return json(state(await session.requestCode(appCredentials ? {phone:input.phone,...appCredentials} : input)));
+          if(op==='start'){
+            const {apiId,apiHash}=await loginCredentials(input,options.signal);
+            return json(state(await session.requestCode({phone:input.phone,apiId,apiHash})));
+          }
           if(op==='code'){await session.submitCode(input.code);return json(state());}
           if(op==='password'){await session.submitPassword(input.password);return json(state());}
           if(op==='logout')await session.logout();

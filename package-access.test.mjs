@@ -6,7 +6,27 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { apiURL, httpsOrigin } from './endpoint.mjs';
 import { createSessionStore } from './session-store.mjs';
-import { accessPolicy, preflightAllowed } from './web-origin.mjs';
+import { accessPolicy, packagedOrigin, preflightAllowed } from './web-origin.mjs';
+
+test('local WebViews can preflight the guest flow without access to Telegram sessions', () => {
+  for (const source of ['null','http://localhost:32611','http://127.0.0.1:51312','https://[::1]']) {
+    assert.equal(packagedOrigin('/api/device/telegram-config','GET',source),'*');
+    assert.equal(packagedOrigin('/api/device/telegram-config','POST',source),null);
+    for (const [path,method] of [['guest/session','POST'],['guest/chats','GET'],['guest/chats/-42/history','GET'],
+        ['guest/dictate','POST'],['guest/device-summary','POST'],['guest/leave','POST'],['device/browser','POST']]) {
+      assert.equal(packagedOrigin('/api/'+path,method,source),source);
+    }
+    for (const route of ['session','auth/start','chats','assistant','guest-auth','device/browser/extra','providers']) {
+      for (const method of ['GET','POST']) assert.equal(packagedOrigin('/api/'+route,method,source),null);
+    }
+  }
+  for (const source of ['https://localhost.example.com','https://127.0.0.1@other.test','http://192.168.1.1','file://','null.evil',undefined]) {
+    assert.equal(packagedOrigin('/api/guest/session','POST',source),null);
+    assert.equal(packagedOrigin('/api/device/browser','POST',source),null);
+  }
+  assert.equal(preflightAllowed('GET','Cache-Control, Pragma, Accept-Language, Authorization, Range'),true);
+  assert.equal(preflightAllowed('POST','Cookie'),false);
+});
 
 test('packaged media, session and voice requests use the same manifest origin', () => {
   const origin = httpsOrigin('https://messenger.test');
